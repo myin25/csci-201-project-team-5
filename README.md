@@ -37,7 +37,8 @@ You need JDK 21, MySQL 8, Eclipse IDE for Enterprise Java and Web Developers, an
    red, right-click the project > Maven > Update Project.
 3. **Create the database:** open `db/mysql/schema.sql` in MySQL Workbench and run it (lightning
    bolt). It creates the `ticket_auction` database with all 11 tables. Re-running it wipes and
-   recreates everything.
+   recreates everything. Then run `db/mysql/sample-data.sql` the same way to load the demo data
+   (see [Demo data](#demo-data)).
 4. **Point the app at your database:** copy `src/main/resources/db.properties.example` to
    `db.properties` in the same folder and put in your MySQL password. `db.properties` is
    gitignored, so it stays on your machine.
