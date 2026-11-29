@@ -5,6 +5,7 @@
 // File names of pages owned by other teammates. Change these to match the real ones.
 const PAGES = {
   login: 'login.html',
+  signup: 'signup.html',
   marketplace: 'index.html',
   listing: (listingId) => 'auction.html?listing=' + encodeURIComponent(listingId),
 };
@@ -31,7 +32,9 @@ async function api(path, { method = 'GET', body = null, redirectOnGuest = true }
   }
   if (response.status === 401) {
     if (redirectOnGuest) {
-      window.location.href = PAGES.login;
+      // Come back to this page after signing in (login.js checks it is a page on this site)
+      const here = window.location.pathname.split('/').pop() + window.location.search;
+      window.location.href = here ? PAGES.login + '?returnTo=' + encodeURIComponent(here) : PAGES.login;
     }
     const error = new Error('Please log in');
     error.status = 401;
@@ -93,3 +96,4 @@ function seatText(row) {
   const tickets = row.quantity === 1 ? '1 ticket' : row.quantity + ' tickets';
   return 'Section ' + row.section + ' · Row ' + row.row + ' · ' + tickets;
 }
+
