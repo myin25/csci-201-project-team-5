@@ -97,3 +97,16 @@ function seatText(row) {
   return 'Section ' + row.section + ' · Row ' + row.row + ' · ' + tickets;
 }
 
+// Any element with a data-logout attribute becomes a "Log out" button: it ends the session and
+// goes to the sign-in page. Example: <a href="login.html" data-logout>Log out</a>
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-logout]');
+  if (!button) return;
+  event.preventDefault();
+  try {
+    await api('api/logout', { method: 'POST', redirectOnGuest: false });
+  } catch (error) {
+    // Even if the server could not be reached, leave the page; the session expires on its own.
+  }
+  window.location.href = PAGES.login;
+});
