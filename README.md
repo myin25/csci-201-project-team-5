@@ -114,7 +114,9 @@ One person sets this up once, then shares the connection details privately (neve
 2. In the project, open **SQL Editor** > New query, paste all of `db/postgres/schema.sql`, and
    click **Run**. **Table Editor** should now list 11 tables. The script also turns on Row Level
    Security, which blocks Supabase's public REST API from touching our tables. Our Java backend
-   connects with the database password, so it isn't affected.
+   connects with the database password, so it isn't affected. To load the demo data, run
+   `db/postgres/sample-data.sql` the same way. The demo password is public in this repo, so
+   after deploying, log in as `admin` and change its password.
 3. Click **Connect** at the top of the project and copy the **Session pooler** connection details.
    Don't use the Direct connection, which Vercel may not be able to reach. Don't use the
    Transaction pooler either, because it breaks Java prepared statements. Turn them into these
