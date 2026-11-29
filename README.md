@@ -9,7 +9,9 @@ production, plain HTML/CSS/JS on the front end. The full design is in our Detail
 ```
 pom.xml                         Maven build and every library we use
 db/mysql/schema.sql             local database (MySQL 8)
+db/mysql/sample-data.sql        demo games, accounts, listings, and bids (local)
 db/postgres/schema.sql          production database (Supabase); keep in sync with the MySQL one
+db/postgres/sample-data.sql     the same demo data for Supabase
 Dockerfile.vercel               production container for Vercel
 src/main/java/edu/usc/team5/
   model/      plain objects for database rows (User, Listing, Bid, ...) and enums
