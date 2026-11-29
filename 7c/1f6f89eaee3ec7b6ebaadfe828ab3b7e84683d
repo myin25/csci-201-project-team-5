@@ -1,0 +1,19 @@
+src/main/java/edu/usc/team5/dao/UserDAO.java
+  s_20294624758283::t_8f8eaa3d2b6017 10,98-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "7c1f6f89eaee3ec7b6ebaadfe828ab3b7e84683d",
+  "prompts": {},
+  "sessions": {
+    "s_20294624758283": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2913377f-b803-4b31-aac5-f36dd07859fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Melody Yin <yinmelody8@gmail.com>"
+    }
+  }
+}
