@@ -1,0 +1,199 @@
+package edu.usc.team5.service;
+
+import edu.usc.team5.dao.BalanceDAO;
+import edu.usc.team5.dao.BidDAO;
+import edu.usc.team5.dao.ListingDAO;
+import edu.usc.team5.dao.TicketDAO;
+import edu.usc.team5.dao.TransactionDAO;
+import edu.usc.team5.model.AuctionOutcome;
+import edu.usc.team5.model.Listing;
+import edu.usc.team5.model.ListingStatus;
+import edu.usc.team5.model.PaymentStatus;
+import edu.usc.team5.util.Clock;
+import edu.usc.team5.util.Db;
+
+import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Ending an auction: paying the seller, handing over the tickets, and telling everyone.
+ *
+ * <p>Auctions end on a clock, not on a click, so something has to notice that the clock ran
+ * out. {@link #closeDueAuctions()} is that something, run every few seconds by
+ * {@link edu.usc.team5.scheduler.AuctionJobs}. It finds listings that are still ACTIVE with an
+ * end time in the past and settles each one.
+ *
+ * <p><b>Three endings.</b> No bids: the tickets go back to the seller and the listing is
+ * EXPIRED. Bids and the winner can pay: money moves from winner to seller, the tickets change
+ * hands, the listing is SOLD and the Transaction is COMPLETED. Bids but the winner cannot pay
+ * (they spent the balance winning something else while this auction ran): the Transaction is
+ * FAILED, the tickets stay with the seller, and the listing is EXPIRED. The last case is real
+ * rather than theoretical because {@link BidService} checks a balance without reserving it.
+ *
+ * <p><b>Safe to run twice.</b> The scheduler runs on a timer, and more than one Tomcat could
+ * run it at once. Each close locks its listing and then re-checks that the listing is still
+ * ACTIVE; the second attempt finds it is not and returns
+ * {@link AuctionOutcome.Ending#SKIPPED} without touching anything. The UNIQUE constraint on
+ * {@code Transactions.listing_id} is the backstop under that: a second settlement cannot insert
+ * a second sale even if the status check were somehow bypassed.
+ *
+ * <p><b>All or nothing.</b> Every close runs in one transaction, so there is no moment where
+ * the buyer has been charged but the seller has not been paid, or where the tickets moved but
+ * the listing still looks open. If anything throws, the whole settlement rolls back and the
+ * next sweep tries again.
+ *
+ * <p>This class deliberately knows nothing about WebSockets. It returns what happened, and the
+ * scheduler pushes that to the browsers. That keeps closing testable without a servlet
+ * container.
+ */
+public class AuctionCloserService {
+
+    /** How many auctions one sweep settles, so a backlog cannot hold locks for minutes. */
+    private static final int BATCH_SIZE = 100;
+
+    private final ListingDAO listings;
+    private final BidDAO bids;
+    private final BalanceDAO balances;
+    private final TicketDAO tickets;
+    private final TransactionDAO transactions;
+    private final AuctionRoomService rooms;
+    private final AuctionNotifier notifier;
+
+    public AuctionCloserService() {
+        this(new ListingDAO(), new BidDAO(), new BalanceDAO(), new TicketDAO(),
+            new TransactionDAO(), new AuctionRoomService(), new DbAuctionNotifier());
+    }
+
+    public AuctionCloserService(ListingDAO listings, BidDAO bids, BalanceDAO balances,
+                                TicketDAO tickets, TransactionDAO transactions,
+                                AuctionRoomService rooms, AuctionNotifier notifier) {
+        this.listings = listings;
+        this.bids = bids;
+        this.balances = balances;
+        this.tickets = tickets;
+        this.transactions = transactions;
+        this.rooms = rooms;
+        this.notifier = notifier;
+    }
+
+    /**
+     * Settles every auction whose end time has passed.
+     *
+     * Each auction is its own transaction, so one listing with a problem cannot stop the rest
+     * from closing.
+     *
+     * @return what happened to each, SKIPPED entries left out
+     */
+    public List<AuctionOutcome> closeDueAuctions() throws SQLException {
+        List<Integer> due = listings.findDueForClosing(Clock.now(), BATCH_SIZE);
+        List<AuctionOutcome> outcomes = new ArrayList<>(due.size());
+        for (int listingId : due) {
+            AuctionOutcome outcome = closeListing(listingId);
+            if (outcome.ending() != AuctionOutcome.Ending.SKIPPED) {
+                outcomes.add(outcome);
+            }
+        }
+        return outcomes;
+    }
+
+    /**
+     * Settles one auction.
+     *
+     * @return what happened, or {@link AuctionOutcome.Ending#SKIPPED} if the listing was
+     *         already closed or has not reached its end time
+     */
+    public AuctionOutcome closeListing(int listingId) throws SQLException {
+        return Db.inTransaction(conn -> closeLocked(conn, listingId));
+    }
+
+    /**
+     * The settlement itself, inside the transaction. Package-private so a test can run it
+     * against mock DAOs on one connection, without a database or a servlet container.
+     */
+    AuctionOutcome closeLocked(Connection conn, int listingId) throws SQLException {
+        Optional<Listing> found = listings.findForUpdate(conn, listingId);
+        if (found.isEmpty()) {
+            return AuctionOutcome.skipped(listingId);
+        }
+        Listing listing = found.get();
+
+        // Already settled by another sweep, or cancelled by an admin.
+        if (!listing.getStatus().acceptsBids()) {
+            return AuctionOutcome.skipped(listingId);
+        }
+        // Still running. This happens when a last-second bid extended the end time between the
+        // sweep picking this listing up and the lock being granted, which is exactly the case
+        // the anti-snipe rule is for: the auction must not close early.
+        if (Clock.now().isBefore(listing.getEndTime())) {
+            return AuctionOutcome.skipped(listingId);
+        }
+
+        AuctionOutcome outcome = listing.hasBids() ? settleSale(conn, listing)
+                                                   : expireUnsold(conn, listing);
+        rooms.closeRoom(conn, listingId);
+        return outcome;
+    }
+
+    /** Nobody bid: the tickets go back to the seller. */
+    private AuctionOutcome expireUnsold(Connection conn, Listing listing) throws SQLException {
+        listings.finish(conn, listing.getListingId(), ListingStatus.EXPIRED);
+        tickets.returnToSeller(conn, listing.getListingId(), listing.getSellerId());
+        notifier.expired(conn, listing.getSellerId(), listing.getListingId());
+        return AuctionOutcome.expired(listing.getListingId(), listing.getSellerId());
+    }
+
+    /**
+     * There was a winner. Charge them, pay the seller, move the tickets.
+     *
+     * The Transaction row is written PENDING before any money moves, so a crash mid-settlement
+     * leaves a record that this auction was being settled rather than a silent half-sale.
+     */
+    private AuctionOutcome settleSale(Connection conn, Listing listing) throws SQLException {
+        int listingId = listing.getListingId();
+        int sellerId = listing.getSellerId();
+        int winnerId = listing.getHighestBidderId();
+        BigDecimal price = listing.getCurrentPrice();
+        Instant now = Clock.now();
+
+        long transactionId = transactions.create(conn, listingId, winnerId, sellerId, price,
+            PaymentStatus.PENDING, now);
+
+        // One conditional UPDATE: the database checks the balance and takes the money in the
+        // same statement, so a balance that was spent a moment ago cannot slip through.
+        boolean paid = balances.debitIfSufficient(conn, winnerId, price);
+
+        if (!paid) {
+            transactions.updateStatus(conn, transactionId, PaymentStatus.FAILED);
+            listings.finish(conn, listingId, ListingStatus.EXPIRED);
+            tickets.returnToSeller(conn, listingId, sellerId);
+            notifier.paymentFailed(conn, winnerId, listingId, price);
+            notifier.expired(conn, sellerId, listingId);
+            notifyLosers(conn, listingId, winnerId);
+            return AuctionOutcome.paymentFailed(listingId, winnerId, sellerId, price);
+        }
+
+        balances.credit(conn, sellerId, price);
+        tickets.transferToBuyer(conn, listingId, winnerId);
+        transactions.updateStatus(conn, transactionId, PaymentStatus.COMPLETED);
+        listings.finish(conn, listingId, ListingStatus.SOLD);
+
+        notifier.won(conn, winnerId, listingId, price);
+        notifier.sold(conn, sellerId, listingId, price);
+        notifyLosers(conn, listingId, winnerId);
+
+        return AuctionOutcome.sold(listingId, winnerId, sellerId, price);
+    }
+
+    /** Tells everyone who bid and did not win. The winner is excluded; they get WON instead. */
+    private void notifyLosers(Connection conn, int listingId, Integer winnerId)
+            throws SQLException {
+        for (int userId : bids.findOtherBidderIds(conn, listingId, winnerId)) {
+            notifier.lostAuction(conn, userId, listingId);
+        }
+    }
+}

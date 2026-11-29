@@ -43,11 +43,46 @@ You need JDK 21, MySQL 8, Eclipse IDE for Enterprise Java and Web Developers, an
    <http://localhost:8080/ticket-auction/api/health>. You should see
    `{"status":"ok","database":"MySQL"}`. If you see `"status":"down"`, re-check step 4.
 
+## The live auction (bidding lifecycle)
+
+Open a listing's auction at `/auction.html?listing=42`. The page gets its first state over
+HTTP, then opens a WebSocket and from that point only reacts to what the server pushes.
+
+| Endpoint | What it does |
+| --- | --- |
+| `ws /ws/auctions/{id}` | live bidding. Send `{"action":"bid","amount":"55.50"}`, `{"action":"heartbeat"}` or `{"action":"state"}` |
+| `GET /api/auctions/{id}` | price, leader, countdown, bidder count, your seat or queue place |
+| `POST /api/auctions/{id}/join` | claim a bidding seat, or join the queue if the auction is full |
+| `POST /api/auctions/{id}/leave` | give the seat up, letting the next person in |
+| `POST /api/auctions/{id}/heartbeat` | keep the seat from being swept |
+| `POST /api/bids` | place a bid over HTTP instead (`{"listingId":42,"amount":"55.50"}`) |
+| `GET /api/bids?listingId=42` | bid history for one auction |
+| `GET /api/bids/mine` | the logged-in user's bids |
+
+Four rules worth knowing before you touch this code:
+
+- **One winner, always.** Every bid locks the listing row (`SELECT ... FOR UPDATE`) before it
+  reads the price, so two bids in the same instant are decided one after the other and the
+  second one is correctly refused. Never decide a bid from a price read outside that lock.
+- **Bids near the end extend the auction** by three minutes (`BidService.ANTI_SNIPE_WINDOW`),
+  so an auction cannot be won by bidding one second before the clock runs out.
+- **An auction holds 100 bidders** (`AuctionRoomService.MAX_PARTICIPANTS`). Number 101 waits in
+  a queue and is let in when a seat frees. Watching is never capped.
+- **Auctions close on a timer**, not on a click: `AuctionJobs` runs every two seconds, settles
+  anything whose end time has passed, and the settlement (charge the winner, pay the seller,
+  move the tickets) is one transaction that either all happens or none of it does.
+
+Amounts travel as JSON **strings**, not numbers. A JSON number goes through a `double`, where
+`55.50` becomes `55.499999999999996` and the cent is gone before the server sees it.
+
 ## Running tests
 
 - In Eclipse: right-click `src/test/java` > Run As > JUnit Test.
 - Database tests are skipped unless you ask for them. They roll back everything they write, so
   they never leave rows behind: `RUN_DB_TESTS=true mvn test`
+- `BidConcurrencyIntegrationTest` is the exception: it has to commit, because two transactions
+  cannot race rows neither can see. It creates its own game, users and listing, tags them with
+  the run's timestamp, and deletes them in a `finally`.
 
 ## How to add code (read before writing your first class)
 
