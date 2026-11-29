@@ -46,6 +46,34 @@ You need JDK 21, MySQL 8, Eclipse IDE for Enterprise Java and Web Developers, an
    <http://localhost:8080/ticket-auction/api/health>. You should see
    `{"status":"ok","database":"MySQL"}`. If you see `"status":"down"`, re-check step 4.
 
+## Demo data
+
+`sample-data.sql` empties every table and loads a small, consistent demo. Dates are relative to
+when you run it: games are 10–31 days out, and the active auctions end between 30 minutes and
+5 days from then. Re-run it whenever the demo auctions have ended.
+
+Every demo account's password is `Trojans2026!`
+
+| Username | Role | Use it to test |
+|---|---|---|
+| `admin` | ADMIN | Cancelling listings, adding games |
+| `tommy` | USER | Selling: owns most listings, already sold one, had one expire |
+| `hecuba` | USER | Bidding: currently winning listing 1, sells listing 3 |
+| `traveler` | USER | Bidding: was outbid on listing 1, won listing 6 earlier, has an unread notification |
+| `newstudent` | USER | Not verified, so bidding and selling must be refused |
+
+| Listing | State | Why it's there |
+|---|---|---|
+| 1 | Active, ends in 2 hours | Has bid history (hecuba leads at $55, traveler was outbid) |
+| 2 | Active, ends in 30 minutes, no bids | Watch the closing thread mark it EXPIRED |
+| 3–5 | Active, end in 6 hours to 5 days | Countdown and "time remaining" filter |
+| 6 | Sold to traveler for $70 | Transaction, transferred tickets, My Account history |
+| 7 | Expired with no bids | Tickets returned to the seller |
+
+The games include one that was already played, which the calendar and search should hide.
+For the two-browser bidding test, log in as `hecuba` in one browser and `traveler` in another
+(or a private window) and bid on listing 1.
+
 ## Running tests
 
 - In Eclipse: right-click `src/test/java` > Run As > JUnit Test.
