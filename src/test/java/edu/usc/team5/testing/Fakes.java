@@ -1,6 +1,7 @@
 package edu.usc.team5.testing;
 
 import edu.usc.team5.dao.InsufficientFundsException;
+import edu.usc.team5.dao.LoginAttemptDAO;
 import edu.usc.team5.dao.NotificationDAO;
 import edu.usc.team5.dao.PasswordResetDAO;
 import edu.usc.team5.dao.UserDAO;
@@ -123,6 +124,13 @@ public final class Fakes {
         }
 
         @Override
+        public boolean updateLastLogin(int userId, Instant when) throws SQLException {
+            return replace(userId, u -> new User(u.userId(), u.username(), u.email(), u.passwordHash(),
+                u.firstName(), u.lastName(), u.profilePicUrl(), u.verified(), u.role(), u.balance(),
+                when, u.createdAt()));
+        }
+
+        @Override
         public BigDecimal getHeldAmount(int userId) throws SQLException {
             check();
             return held.getOrDefault(userId, new BigDecimal("0.00"));
@@ -146,6 +154,43 @@ public final class Fakes {
     }
 
     /** Notifications kept in a list, oldest first. */
+    /** Login attempts kept in a list, oldest first. */
+    public static class FakeLoginAttemptDAO extends LoginAttemptDAO {
+        public record Attempt(String username, String ipAddress, boolean success, Instant when) {}
+
+        public final List<Attempt> rows = new ArrayList<>();
+
+        @Override
+        public void record(String username, String ipAddress, boolean success, Instant when) {
+            rows.add(new Attempt(username, ipAddress, success, when));
+        }
+
+        @Override
+        public Optional<Instant> lastSuccessSince(String username, Instant since) {
+            return rows.stream()
+                .filter(a -> a.username().equals(username) && a.success() && !a.when().isBefore(since))
+                .map(Attempt::when)
+                .max(Instant::compareTo);
+        }
+
+        @Override
+        public List<Instant> recentFailures(String username, Instant since, int limit) {
+            return rows.stream()
+                .filter(a -> a.username().equals(username) && !a.success() && a.when().isAfter(since))
+                .map(Attempt::when)
+                .sorted(java.util.Comparator.reverseOrder())
+                .limit(limit)
+                .toList();
+        }
+
+        @Override
+        public int deleteOlderThan(Instant cutoff) {
+            int before = rows.size();
+            rows.removeIf(a -> a.when().isBefore(cutoff));
+            return before - rows.size();
+        }
+    }
+
     public static class FakeNotificationDAO extends NotificationDAO {
         private final List<Notification> rows = new ArrayList<>();
         /** Set to make every call fail the way a broken database would. */
