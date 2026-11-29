@@ -66,7 +66,7 @@ public class AuctionCloserService {
 
     public AuctionCloserService() {
         this(new ListingDAO(), new BidDAO(), new BalanceDAO(), new TicketDAO(),
-            new TransactionDAO(), new AuctionRoomService(), new DbAuctionNotifier());
+            new TransactionDAO(), new AuctionRoomService(), NotificationService.getInstance());
     }
 
     public AuctionCloserService(ListingDAO listings, BidDAO bids, BalanceDAO balances,

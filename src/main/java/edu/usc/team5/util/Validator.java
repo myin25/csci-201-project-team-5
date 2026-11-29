@@ -21,6 +21,10 @@ public final class Validator {
     public static final int MAX_PASSWORD_LENGTH = 72;
     public static final BigDecimal MAX_PRICE = new BigDecimal("10000.00");
     public static final Duration MIN_AUCTION_LENGTH = Duration.ofMinutes(5);
+    /** Longest profile picture data URL we store. Fits a TEXT column (65,535 bytes in MySQL). */
+    public static final int MAX_PICTURE_LENGTH = 60_000;
+    private static final Pattern PICTURE =
+        Pattern.compile("^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$");
 
     private Validator() {}
 
@@ -76,5 +80,15 @@ public final class Validator {
         }
         Instant earliest = Clock.now().plus(MIN_AUCTION_LENGTH);
         return !end.isBefore(earliest) && !end.isAfter(gameDate);
+    }
+
+    /**
+     * Profile picture: a small PNG, JPEG or WebP image as a base64 data: URL (the account page
+     * shrinks the photo to 128x128 before sending). SVG is refused because it can carry scripts.
+     */
+    public static boolean isValidProfilePicture(String dataUrl) {
+        return dataUrl != null
+            && dataUrl.length() <= MAX_PICTURE_LENGTH
+            && PICTURE.matcher(dataUrl).matches();
     }
 }

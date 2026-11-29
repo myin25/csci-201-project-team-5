@@ -106,6 +106,23 @@ inside `Db.inTransaction(conn -> { ... })`, passing `conn` to every DAO call.
 - Store money as `BigDecimal`, never `double`.
 - Validate input with `Validator` on the server, even if the frontend already checked.
 
+**To notify a user,** call `NotificationService`. It saves the notification, then pushes it to
+the user's bell if they are online and emails them if they are not. The auction code already
+does this through `AuctionNotifier`, which `NotificationService` implements. Anything else
+(a listing removed by an admin, an auction starting) calls it directly:
+
+```java
+NotificationService.getInstance().trySend(sellerId, NotificationType.LISTING_REMOVED, listingId,
+        "An admin removed your listing for USC vs UCLA.");
+```
+
+**To put the notification bell on a page,** add `<div id="notification-bell"></div>` to its nav
+and load `css/bell.css`, `js/api.js` and `js/notifications.js`. `js/api.js` also has the
+`api()` fetch helper and the `PAGES` list of page file names.
+
+**Email** (password reset codes, notifications for offline users) prints to the Tomcat console unless `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM` are set as environment variables.
+
 **Git:** work on your own branch (`git checkout -b yourname/feature`) and open a pull request
 into `main`. Don't push straight to `main`.
 
