@@ -7,6 +7,7 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -92,6 +93,11 @@ public class UserDAO extends BaseDAO<User> {
 
     public boolean updatePasswordHash(Connection conn, int userId, String passwordHash) throws SQLException {
         return update(conn, "UPDATE Users SET password_hash = ? WHERE user_id = ?", passwordHash, userId) == 1;
+    }
+
+    /** Records the time of a successful login, shown on the account page. */
+    public boolean updateLastLogin(int userId, Instant when) throws SQLException {
+        return update("UPDATE Users SET last_login = ? WHERE user_id = ?", when, userId) == 1;
     }
 
     /**
