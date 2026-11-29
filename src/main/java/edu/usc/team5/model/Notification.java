@@ -7,9 +7,7 @@ public record Notification(
         long notificationId,
         int userId,
         String message,
-        Type type,
+        NotificationType type,
         boolean read,
         Instant createdAt) {
-
-    public enum Type { OUTBID, WON, SOLD, EXPIRED, QUEUE_ADMITTED }
 }

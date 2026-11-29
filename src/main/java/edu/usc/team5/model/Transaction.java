@@ -27,6 +27,4 @@ public record Transaction(
         BigDecimal amount,
         PaymentStatus paymentStatus,
         Instant createdAt) {
-
-    public enum PaymentStatus { PENDING, COMPLETED, FAILED }
 }

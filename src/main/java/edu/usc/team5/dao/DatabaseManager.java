@@ -5,6 +5,8 @@ import edu.usc.team5.model.EmailVerification;
 import edu.usc.team5.model.Game;
 import edu.usc.team5.model.Listing;
 import edu.usc.team5.model.Notification;
+import edu.usc.team5.model.NotificationType;
+import edu.usc.team5.model.PaymentStatus;
 import edu.usc.team5.model.Ticket;
 import edu.usc.team5.model.Transaction;
 import edu.usc.team5.model.User;
@@ -29,8 +31,12 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The DatabaseManager from the Detailed Design: every database operation in one class.
+ * The DatabaseManager from the Detailed Design: the single entry point for database operations.
  * Its dataSource is the connection pool in {@link Db}.
+ *
+ * Bids, transactions, ticket transfers, balances, notification writes and listing lookups
+ * delegate to the DAOs the auction team wrote, so that SQL lives in one place. Only tables with
+ * no DAO yet (Users, EmailVerifications, Games) and a few read queries are written here.
  *
  * Rules (see README): ? placeholders only, times passed as {@link Clock#now()} parameters,
  * table names exactly as in db/mysql/schema.sql, money as BigDecimal.
@@ -39,6 +45,13 @@ public class DatabaseManager {
 
     private static final int MAX_VERIFICATION_ATTEMPTS = 5;
     private static final Duration VERIFICATION_LIFETIME = Duration.ofMinutes(10);
+
+    private final ListingDAO listingDao = new ListingDAO();
+    private final BidDAO bidDao = new BidDAO();
+    private final BalanceDAO balanceDao = new BalanceDAO();
+    private final TransactionDAO transactionDao = new TransactionDAO();
+    private final TicketDAO ticketDao = new TicketDAO();
+    private final NotificationWriteDAO notificationDao = new NotificationWriteDAO();
 
     // ================================================================== users
 
@@ -135,28 +148,28 @@ public class DatabaseManager {
     /** Creates the listing plus one Tickets row per seat, atomically. Returns listing_id. */
     public int createListing(Listing listing) throws SQLException {
         return Db.inTransaction(conn -> {
-            BigDecimal price = listing.startingPrice();
+            BigDecimal price = listing.getStartingPrice();
             int id = (int) insert(conn,
                     "INSERT INTO Listings (seller_id, game_id, section, seat_row, quantity, starting_price, "
                     + "current_price, start_time, end_time, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')",
-                    "listing_id", listing.sellerId(), listing.gameId(), listing.section(), listing.seatRow(),
-                    listing.quantity(), price, price,
-                    listing.startTime() != null ? listing.startTime() : Clock.now(), listing.endTime());
-            for (int i = 0; i < listing.quantity(); i++) {
+                    "listing_id", listing.getSellerId(), listing.getGameId(), listing.getSection(),
+                    listing.getSeatRow(), listing.getQuantity(), price, price,
+                    listing.getStartTime() != null ? listing.getStartTime() : Clock.now(), listing.getEndTime());
+            for (int i = 0; i < listing.getQuantity(); i++) {
                 insert(conn, "INSERT INTO Tickets (listing_id, owner_id, status) VALUES (?, ?, 'LISTED')",
-                        "ticket_id", id, listing.sellerId());
+                        "ticket_id", id, listing.getSellerId());
             }
             return id;
         });
     }
 
     public Optional<Listing> getListingById(int listingId) throws SQLException {
-        return queryOne("SELECT * FROM Listings WHERE listing_id = ?", DatabaseManager::toListing, listingId);
+        return listingDao.find(listingId);
     }
 
     public List<Listing> getActiveListings() throws SQLException {
         return queryList("SELECT * FROM Listings WHERE status = 'ACTIVE' AND end_time > ? ORDER BY end_time",
-                DatabaseManager::toListing, Clock.now());
+                listingDao::mapRow, Clock.now());
     }
 
     /** Active listings whose opponent, location or section contains the keyword. */
@@ -165,74 +178,69 @@ public class DatabaseManager {
         return queryList("SELECT l.* FROM Listings l JOIN Games g ON g.game_id = l.game_id "
                 + "WHERE l.status = 'ACTIVE' AND l.end_time > ? AND (LOWER(g.opponent) LIKE ? "
                 + "OR LOWER(g.location) LIKE ? OR LOWER(l.section) LIKE ?) ORDER BY l.end_time",
-                DatabaseManager::toListing, Clock.now(), like, like, like);
+                listingDao::mapRow, Clock.now(), like, like, like);
     }
 
     public List<Listing> getListingsByGame(int gameId) throws SQLException {
         return queryList("SELECT * FROM Listings WHERE game_id = ? ORDER BY end_time",
-                DatabaseManager::toListing, gameId);
+                listingDao::mapRow, gameId);
     }
 
     public List<Listing> getListingsBySeller(int sellerId) throws SQLException {
         return queryList("SELECT * FROM Listings WHERE seller_id = ? ORDER BY end_time DESC",
-                DatabaseManager::toListing, sellerId);
+                listingDao::mapRow, sellerId);
     }
 
     /** Edits section, row and end time of a listing that is still ACTIVE. */
     public boolean updateListing(Listing listing) throws SQLException {
         return update("UPDATE Listings SET section = ?, seat_row = ?, end_time = ? "
                 + "WHERE listing_id = ? AND status = 'ACTIVE'",
-                listing.section(), listing.seatRow(), listing.endTime(), listing.listingId()) > 0;
+                listing.getSection(), listing.getSeatRow(), listing.getEndTime(), listing.getListingId()) > 0;
     }
 
     // ================================================================== bidding
 
-    /** All bids on a listing, highest first. */
+    /** All bids on a listing, newest first. */
     public List<Bid> getBidsByListing(int listingId) throws SQLException {
-        return queryList("SELECT * FROM Bids WHERE listing_id = ? ORDER BY amount DESC, created_at DESC, bid_id DESC",
-                DatabaseManager::toBid, listingId);
+        return bidDao.findByListing(listingId);
     }
 
     public List<Bid> getBidsByUser(int userId) throws SQLException {
-        return queryList("SELECT * FROM Bids WHERE bidder_id = ? ORDER BY created_at DESC",
-                DatabaseManager::toBid, userId);
+        return bidDao.findByUser(userId);
     }
 
     public Optional<Bid> getHighestBid(int listingId) throws SQLException {
-        return queryOne("SELECT * FROM Bids WHERE listing_id = ? ORDER BY amount DESC, created_at ASC LIMIT 1",
-                DatabaseManager::toBid, listingId);
+        return bidDao.findHighest(listingId);
     }
 
     // ================================================================== balance and payments
 
     public Optional<BigDecimal> getUserBalance(int userId) throws SQLException {
-        return queryOne("SELECT balance FROM Users WHERE user_id = ?", rs -> rs.getBigDecimal(1), userId);
+        return balanceDao.find(userId);
     }
 
     /** Adds delta (negative to subtract). False if the user is missing or the balance would go below 0. */
     public boolean updateUserBalance(int userId, BigDecimal delta) throws SQLException {
-        return update("UPDATE Users SET balance = balance + ? WHERE user_id = ? AND balance + ? >= 0",
-                delta, userId, delta) > 0;
+        return Db.inTransaction(conn -> delta.signum() >= 0
+                ? balanceDao.credit(conn, userId, delta) == 1
+                : balanceDao.debitIfSufficient(conn, userId, delta.negate()));
     }
 
     /** Records a PENDING payment for a sold listing. Returns the new transaction_id. */
     public int createTransaction(int listingId, int buyerId, int sellerId, BigDecimal amount)
             throws SQLException {
-        return (int) insert("INSERT INTO Transactions (listing_id, buyer_id, seller_id, amount, "
-                + "payment_status, created_at) VALUES (?, ?, ?, ?, 'PENDING', ?)", "transaction_id",
-                listingId, buyerId, sellerId, amount, Clock.now());
+        Long id = Db.inTransaction(conn -> transactionDao.create(
+                conn, listingId, buyerId, sellerId, amount, PaymentStatus.PENDING, Clock.now()));
+        return id.intValue();
     }
 
     /** Transactions where the user was buyer or seller, newest first. */
     public List<Transaction> getUserTransactions(int userId) throws SQLException {
-        return queryList("SELECT * FROM Transactions WHERE buyer_id = ? OR seller_id = ? ORDER BY created_at DESC",
-                DatabaseManager::toTransaction, userId, userId);
+        return transactionDao.findForUser(userId);
     }
 
-    public boolean updatePaymentStatus(int transactionId, Transaction.PaymentStatus status)
-            throws SQLException {
-        return update("UPDATE Transactions SET payment_status = ? WHERE transaction_id = ?",
-                status, transactionId) > 0;
+    public boolean updatePaymentStatus(int transactionId, PaymentStatus status) throws SQLException {
+        return Db.inTransaction(conn -> transactionDao.updateStatus(conn, transactionId, status) > 0);
     }
 
     // ================================================================== tickets
@@ -244,15 +252,13 @@ public class DatabaseManager {
 
     /** Gives every seat of a sold listing to the new owner. */
     public boolean transferTicket(int listingId, int newOwnerId) throws SQLException {
-        return update("UPDATE Tickets SET owner_id = ?, status = 'TRANSFERRED' WHERE listing_id = ?",
-                newOwnerId, listingId) > 0;
+        return Db.inTransaction(conn -> ticketDao.transferToBuyer(conn, listingId, newOwnerId) > 0);
     }
 
     // ================================================================== notifications
 
-    public long createNotification(int userId, String message, Notification.Type type) throws SQLException {
-        return insert("INSERT INTO Notifications (user_id, message, type, created_at) VALUES (?, ?, ?, ?)",
-                "notification_id", userId, message, type, Clock.now());
+    public long createNotification(int userId, String message, NotificationType type) throws SQLException {
+        return Db.inTransaction(conn -> notificationDao.create(conn, userId, type, message, Clock.now()));
     }
 
     public List<Notification> getUserNotifications(int userId) throws SQLException {
@@ -272,7 +278,7 @@ public class DatabaseManager {
     public List<Listing> getAuctionHistory(int userId) throws SQLException {
         return queryList("SELECT * FROM Listings WHERE seller_id = ? OR listing_id IN "
                 + "(SELECT listing_id FROM Bids WHERE bidder_id = ?) ORDER BY end_time DESC",
-                DatabaseManager::toListing, userId, userId);
+                listingDao::mapRow, userId, userId);
     }
 
     // ================================================================== row mappers
@@ -298,27 +304,6 @@ public class DatabaseManager {
                 rs.getString("location"), rs.getString("description"));
     }
 
-    private static Listing toListing(ResultSet rs) throws SQLException {
-        int bidder = rs.getInt("highest_bidder_id");
-        Integer highestBidder = rs.wasNull() ? null : bidder;
-        return new Listing(rs.getInt("listing_id"), rs.getInt("seller_id"), rs.getInt("game_id"),
-                rs.getString("section"), rs.getString("seat_row"), rs.getInt("quantity"),
-                rs.getBigDecimal("starting_price"), rs.getBigDecimal("current_price"), highestBidder,
-                instant(rs, "start_time"), instant(rs, "end_time"),
-                enumOf(rs, "status", Listing.Status.class));
-    }
-
-    private static Bid toBid(ResultSet rs) throws SQLException {
-        return new Bid(rs.getLong("bid_id"), rs.getInt("listing_id"), rs.getInt("bidder_id"),
-                rs.getBigDecimal("amount"), instant(rs, "created_at"));
-    }
-
-    private static Transaction toTransaction(ResultSet rs) throws SQLException {
-        return new Transaction(rs.getInt("transaction_id"), rs.getInt("listing_id"), rs.getInt("buyer_id"),
-                rs.getInt("seller_id"), rs.getBigDecimal("amount"),
-                enumOf(rs, "payment_status", Transaction.PaymentStatus.class), instant(rs, "created_at"));
-    }
-
     private static Ticket toTicket(ResultSet rs) throws SQLException {
         return new Ticket(rs.getInt("ticket_id"), rs.getInt("listing_id"), rs.getInt("owner_id"),
                 enumOf(rs, "status", Ticket.Status.class));
@@ -326,7 +311,7 @@ public class DatabaseManager {
 
     private static Notification toNotification(ResultSet rs) throws SQLException {
         return new Notification(rs.getLong("notification_id"), rs.getInt("user_id"), rs.getString("message"),
-                enumOf(rs, "type", Notification.Type.class), rs.getBoolean("is_read"),
+                enumOf(rs, "type", NotificationType.class), rs.getBoolean("is_read"),
                 instant(rs, "created_at"));
     }
 
