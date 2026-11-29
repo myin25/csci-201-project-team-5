@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live auction - USC Ticket Auction</title>
+  <link rel="stylesheet" href="css/auction.css">
+</head>
+<body>
+  <!--
+    The live auction page. Open it as auction.html?listing=42.
+
+    Everything on it is driven by one WebSocket (js/auction.js): the price, the countdown, the
+    bid feed and the queue banner all redraw when a message arrives. The page does one HTTP GET
+    at startup to render before the socket is up, and after that it never polls.
+  -->
+  <header class="topbar">
+    <a class="back" href="index.html">&larr; All listings</a>
+    <span id="connection" class="connection" data-state="connecting">Connecting&hellip;</span>
+  </header>
+
+  <main class="auction" aria-live="polite">
+    <section class="seats">
+      <h1 id="title">Loading auction&hellip;</h1>
+      <p id="seat-detail" class="muted"></p>
+    </section>
+
+    <!-- Shown only while this user is in the waiting queue -->
+    <section id="queue-banner" class="banner queue" hidden>
+      <strong id="queue-headline">This auction is full.</strong>
+      <span id="queue-detail"></span>
+    </section>
+
+    <!-- Shown when the auction has finished -->
+    <section id="ended-banner" class="banner ended" hidden>
+      <strong>Auction ended</strong>
+      <span id="ended-detail"></span>
+    </section>
+
+    <section class="price-panel">
+      <div class="price-block">
+        <span class="label">Current bid</span>
+        <output id="price" class="price">&mdash;</output>
+        <span id="leader" class="muted"></span>
+      </div>
+
+      <div class="clock-block">
+        <span class="label">Time left</span>
+        <!-- data-state drives the colour: normal, soon (under the anti-snipe window), ended -->
+        <output id="countdown" class="countdown" data-state="normal">&mdash;</output>
+        <span id="extended-note" class="extended" hidden>Extended by a late bid</span>
+      </div>
+    </section>
+
+    <section class="bid-panel">
+      <form id="bid-form" autocomplete="off">
+        <label for="amount">Your bid</label>
+        <div class="bid-row">
+          <span class="dollar">$</span>
+          <!--
+            type=text, not number: a number input hands back a float, and 55.50 would arrive as
+            55.499999999999996. The string is parsed into a BigDecimal on the server.
+          -->
+          <input id="amount" name="amount" type="text" inputmode="decimal"
+                 pattern="[0-9]+(\.[0-9]{1,2})?" placeholder="0.00" required>
+          <button id="bid-button" type="submit">Place bid</button>
+        </div>
+        <p id="bid-hint" class="muted"></p>
+        <p id="bid-error" class="error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <section class="feed-panel">
+      <h2>Bid history</h2>
+      <!-- Newest bid first. Capped in JS so a long auction cannot grow the DOM forever. -->
+      <ol id="feed" class="feed"></ol>
+      <p id="feed-empty" class="muted">No bids yet. Be the first.</p>
+    </section>
+
+    <footer class="stats">
+      <span id="watchers">0 watching</span>
+      <span id="bidders">0 bidders</span>
+    </footer>
+  </main>
+
+  <script src="js/auction.js"></script>
+</body>
+</html>

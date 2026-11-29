@@ -1,0 +1,277 @@
+/*
+ * Styles for the live auction page.
+ *
+ * Plain CSS, no framework, per the Detailed Design. USC cardinal and gold are set once as
+ * custom properties so the rest of the frontend can pick them up from here.
+ *
+ * The two things that have to be readable at a glance from across a room are the price and the
+ * countdown, so they get the largest type on the page and the countdown changes colour as time
+ * runs out.
+ */
+
+:root {
+  --cardinal: #990000;
+  --gold: #ffcc00;
+  --ink: #1b1b1b;
+  --muted: #6b6b6b;
+  --line: #e2e2e2;
+  --panel: #ffffff;
+  --page: #f6f6f7;
+  --ok: #1f7a4d;
+  --warn: #b35309;
+  --error: #b3261e;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  line-height: 1.5;
+}
+
+/* ---------------------------------------------------------------- top bar */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem;
+  background: var(--cardinal);
+  color: #fff;
+}
+
+.topbar .back {
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.topbar .back:hover { text-decoration: underline; }
+
+/* The connection pill. data-state is set by auction.js, so the user can always tell whether
+   what they are looking at is live. */
+.connection {
+  font-size: 0.85rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+.connection[data-state="live"] { background: rgba(255, 255, 255, 0.18); }
+.connection[data-state="connecting"] { opacity: 0.8; }
+.connection[data-state="offline"] { background: var(--error); border-color: var(--error); }
+
+/* ---------------------------------------------------------------- layout */
+
+.auction {
+  max-width: 54rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 3rem;
+  display: grid;
+  gap: 1rem;
+}
+
+h1 { font-size: 1.4rem; margin: 0; }
+h2 { font-size: 1rem; margin: 0 0 0.5rem; }
+
+.muted { color: var(--muted); margin: 0.25rem 0 0; font-size: 0.9rem; }
+
+.label {
+  display: block;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- banners */
+
+.banner {
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  border-left: 4px solid;
+  display: grid;
+  gap: 0.15rem;
+}
+
+.banner.queue {
+  background: #fff8e1;
+  border-color: var(--gold);
+}
+
+.banner.ended {
+  background: #eef1f4;
+  border-color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- price and clock */
+
+.price-panel {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  padding: 1.1rem 1.25rem;
+}
+
+.price {
+  display: block;
+  font-size: 2.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--cardinal);
+}
+
+.countdown {
+  display: block;
+  font-size: 2.6rem;
+  font-weight: 700;
+  /* Tabular figures stop the whole line from jittering as the digits tick down. */
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown[data-state="normal"] { color: var(--ink); }
+.countdown[data-state="soon"] { color: var(--warn); }
+.countdown[data-state="ended"] { color: var(--muted); }
+
+.extended {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--warn);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- bidding */
+
+.bid-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  padding: 1.1rem 1.25rem;
+}
+
+.bid-panel label {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.bid-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.dollar { font-size: 1.25rem; color: var(--muted); }
+
+#amount {
+  flex: 1 1 8rem;
+  min-width: 0;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+}
+
+#amount:focus {
+  outline: 2px solid var(--cardinal);
+  outline-offset: 1px;
+}
+
+#bid-button {
+  font-size: 1rem;
+  font-weight: 600;
+  padding: 0.55rem 1.2rem;
+  border: none;
+  border-radius: 0.4rem;
+  background: var(--cardinal);
+  color: #fff;
+  cursor: pointer;
+}
+
+#bid-button:hover:enabled { background: #7d0000; }
+
+#bid-button:disabled,
+#amount:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.error {
+  color: var(--error);
+  font-weight: 600;
+  margin: 0.5rem 0 0;
+}
+
+/* ---------------------------------------------------------------- bid feed */
+
+.feed-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  padding: 1.1rem 1.25rem;
+}
+
+.feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  max-height: 16rem;
+  overflow-y: auto;
+}
+
+.feed li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.feed li:last-child { border-bottom: none; }
+
+.feed .amount { font-weight: 700; }
+
+/* The newest row flashes gold once, so a bid arriving while you are reading is noticeable
+   without moving anything on the page. */
+.feed li.fresh { animation: flash 1.2s ease-out; }
+
+@keyframes flash {
+  from { background: var(--gold); }
+  to { background: transparent; }
+}
+
+/* ---------------------------------------------------------------- footer */
+
+.stats {
+  display: flex;
+  gap: 1.25rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+/* ---------------------------------------------------------------- narrow screens */
+
+@media (max-width: 34rem) {
+  .price-panel { grid-template-columns: 1fr; }
+  .price, .countdown { font-size: 2rem; }
+  .bid-row { flex-wrap: wrap; }
+  #bid-button { flex: 1 1 100%; }
+}
+
+/* Someone who has asked their system not to animate things should not get the flash. */
+@media (prefers-reduced-motion: reduce) {
+  .feed li.fresh { animation: none; }
+}

@@ -30,6 +30,15 @@
       <version>2.1.1</version>
       <scope>provided</scope>
     </dependency>
+    <!-- Since WebSocket 2.1 the core classes (Session, CloseReason, RemoteEndpoint) live in the
+         client artifact; jakarta.websocket-api on its own only has jakarta.websocket.server.*,
+         so the server endpoint does not compile without this. Tomcat provides both. -->
+    <dependency>
+      <groupId>jakarta.websocket</groupId>
+      <artifactId>jakarta.websocket-client-api</artifactId>
+      <version>2.1.1</version>
+      <scope>provided</scope>
+    </dependency>
 
     <!-- Database: MySQL locally, PostgreSQL (Supabase) in production -->
     <dependency>
