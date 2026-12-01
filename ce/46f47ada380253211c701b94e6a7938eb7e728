@@ -1,0 +1,117 @@
+README.md
+  s_20294624758283::t_6ed8038fbadab8 77-108,114-116
+pom.xml
+  s_20294624758283::t_86cbc4754188ea 33-41
+src/main/java/edu/usc/team5/dao/AuctionParticipantDAO.java
+  s_20294624758283::t_e44ae0c71f6da1 1-105
+src/main/java/edu/usc/team5/dao/AuctionQueueDAO.java
+  s_20294624758283::t_722f7b78ec0c8f 1-116
+src/main/java/edu/usc/team5/dao/BalanceDAO.java
+  s_20294624758283::t_20d2db178d87e7 1-62
+src/main/java/edu/usc/team5/dao/BidDAO.java
+  s_20294624758283::t_631ce73ab88513 1-95
+src/main/java/edu/usc/team5/dao/DatabaseManager.java
+  s_20294624758283::t_188433b88a14ca 1-386
+src/main/java/edu/usc/team5/dao/ListingDAO.java
+  s_20294624758283::t_b499be7bf9ca7f 1-118
+src/main/java/edu/usc/team5/dao/NotificationWriteDAO.java
+  s_20294624758283::t_4f342be0aec58d 1-48
+src/main/java/edu/usc/team5/dao/TicketDAO.java
+  s_20294624758283::t_794f27bdc4b7f4 1-66
+src/main/java/edu/usc/team5/dao/TransactionDAO.java
+  s_20294624758283::t_43a8ebbbc2b398 1-67
+src/main/java/edu/usc/team5/model/AuctionOutcome.java
+  s_20294624758283::t_f702b760f3275e 1-55
+src/main/java/edu/usc/team5/model/AuctionQueueEntry.java
+  s_20294624758283::t_822fe06eb858b7 1-31
+src/main/java/edu/usc/team5/model/AuctionSeat.java
+  s_20294624758283::t_77251386a7456c 1-23
+src/main/java/edu/usc/team5/model/Bid.java
+  s_20294624758283::t_57a87cfd44e350 1-42
+src/main/java/edu/usc/team5/model/BidRejection.java
+  s_20294624758283::t_d13b6dfc53709c 1-62
+src/main/java/edu/usc/team5/model/BidResult.java
+  s_20294624758283::t_9067c59ab0ba4a 1-44
+src/main/java/edu/usc/team5/model/EmailVerification.java
+  s_20294624758283::t_8db647f9249d5f 1-17
+src/main/java/edu/usc/team5/model/Game.java
+  s_20294624758283::t_6e725b6704b4c5 1-12
+src/main/java/edu/usc/team5/model/Listing.java
+  s_20294624758283::t_4a510c321ae36a 1-119
+src/main/java/edu/usc/team5/model/ListingStatus.java
+  s_20294624758283::t_e793f98a85d616 1-25
+src/main/java/edu/usc/team5/model/Notification.java
+  s_20294624758283::t_916115de12be8b 1-13
+src/main/java/edu/usc/team5/model/NotificationType.java
+  s_20294624758283::t_76f15466daad1b 1-16
+src/main/java/edu/usc/team5/model/PaymentStatus.java
+  s_20294624758283::t_904043b26f23db 1-15
+src/main/java/edu/usc/team5/model/QueueStatus.java
+  s_20294624758283::t_521898518f5e9f 1-14
+src/main/java/edu/usc/team5/model/Ticket.java
+  s_20294624758283::t_ca3788c44d70c5 1-11
+src/main/java/edu/usc/team5/model/Transaction.java
+  s_20294624758283::t_18c44b8143ba17 1-30
+src/main/java/edu/usc/team5/model/User.java
+  s_20294624758283::t_02a8fad4a98dca 1-22
+src/main/java/edu/usc/team5/realtime/AuctionEvent.java
+  s_20294624758283::t_f3ddcf837697bc 1-113
+src/main/java/edu/usc/team5/realtime/AuctionRooms.java
+  s_20294624758283::t_9d501a567b6006 1-179
+src/main/java/edu/usc/team5/realtime/AuctionSocket.java
+  s_20294624758283::t_cecd66682fef94 1-274
+src/main/java/edu/usc/team5/realtime/HttpSessionConfigurator.java
+  s_20294624758283::t_4ae6e9f750452e 1-47
+src/main/java/edu/usc/team5/scheduler/AuctionJobs.java
+  s_20294624758283::t_0bd109227d0bd4 1-151
+src/main/java/edu/usc/team5/service/AuctionCloserService.java
+  s_20294624758283::t_6b25ed2145b23d 1-199
+src/main/java/edu/usc/team5/service/AuctionNotifier.java
+  s_20294624758283::t_067fabcf2b36d3 1-48
+src/main/java/edu/usc/team5/service/AuctionRoomService.java
+  s_20294624758283::t_e6229c18d09c29 1-239
+src/main/java/edu/usc/team5/service/BidService.java
+  s_20294624758283::t_f825614daae684 1-211
+src/main/java/edu/usc/team5/service/DbAuctionNotifier.java
+  s_20294624758283::t_3f3d7a53aec490 1-94
+src/main/java/edu/usc/team5/servlet/AuctionServlet.java
+  s_20294624758283::t_5221510264054a 1-141
+src/main/java/edu/usc/team5/servlet/BidServlet.java
+  s_20294624758283::t_b4d76ed4d518ef 1-160
+src/main/webapp/auction.html
+  s_20294624758283::t_48a7ac8dc28f1d 1-88
+src/main/webapp/css/auction.css
+  s_20294624758283::t_518163ada0a8ca 1-277
+src/main/webapp/js/auction.js
+  s_20294624758283::t_22a20fe7546cd6 1-498
+src/test/java/edu/usc/team5/dao/DatabaseManagerIntegrationTest.java
+  s_20294624758283::t_8cbb1e0b2ae45b 1-228
+src/test/java/edu/usc/team5/model/ListingTest.java
+  s_20294624758283::t_c43d498de11adb 1-122
+src/test/java/edu/usc/team5/realtime/AuctionRoomsTest.java
+  s_20294624758283::t_ffdfbe28616b95 1-185
+src/test/java/edu/usc/team5/service/AuctionCloserServiceTest.java
+  s_20294624758283::t_1293018fe38842 1-252
+src/test/java/edu/usc/team5/service/AuctionRoomServiceTest.java
+  s_20294624758283::t_49191387ba1335 1-203
+src/test/java/edu/usc/team5/service/BidConcurrencyIntegrationTest.java
+  s_20294624758283::t_a8d7db0eb63b5b 1-355
+src/test/java/edu/usc/team5/service/BidServiceTest.java
+  s_20294624758283::t_acdd3df8577c96 1-359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "ce46f47ada380253211c701b94e6a7938eb7e728",
+  "prompts": {},
+  "sessions": {
+    "s_20294624758283": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2913377f-b803-4b31-aac5-f36dd07859fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Melody Yin <yinmelody8@gmail.com>"
+    }
+  }
+}
