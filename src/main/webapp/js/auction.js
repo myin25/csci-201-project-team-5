@@ -1,0 +1,498 @@
+/*
+ * The live auction page.
+ *
+ * One WebSocket drives everything. The page loads its first state over HTTP so it can render
+ * before the socket is up, then opens ws://.../ws/auctions/{id} and from that point on only
+ * reacts to pushed messages: a new bid, an extended end time, a queue position, the final
+ * result. Nothing polls.
+ *
+ * Three things here are less obvious than they look, and each has a comment where it happens:
+ *   - the countdown runs off a server-sent "seconds left", not off the browser clock
+ *   - bid amounts are sent as strings, so cents are not lost to floating point
+ *   - a dropped socket reconnects with a growing delay, and asks for fresh state when it does
+ *
+ * Vanilla JS, no framework, per the Detailed Design.
+ */
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- setup
+
+  var listingId = Number(new URLSearchParams(window.location.search).get('listing'));
+  if (!Number.isInteger(listingId) || listingId <= 0) {
+    document.getElementById('title').textContent = 'No auction selected';
+    return;
+  }
+
+  var el = {
+    title: document.getElementById('title'),
+    seatDetail: document.getElementById('seat-detail'),
+    connection: document.getElementById('connection'),
+    price: document.getElementById('price'),
+    leader: document.getElementById('leader'),
+    countdown: document.getElementById('countdown'),
+    extended: document.getElementById('extended-note'),
+    form: document.getElementById('bid-form'),
+    amount: document.getElementById('amount'),
+    button: document.getElementById('bid-button'),
+    hint: document.getElementById('bid-hint'),
+    error: document.getElementById('bid-error'),
+    feed: document.getElementById('feed'),
+    feedEmpty: document.getElementById('feed-empty'),
+    queue: document.getElementById('queue-banner'),
+    queueHeadline: document.getElementById('queue-headline'),
+    queueDetail: document.getElementById('queue-detail'),
+    ended: document.getElementById('ended-banner'),
+    endedDetail: document.getElementById('ended-detail'),
+    watchers: document.getElementById('watchers'),
+    bidders: document.getElementById('bidders')
+  };
+
+  var state = {
+    // Seconds remaining, counted down locally and reset by every server message. The server's
+    // clock is the only one that decides when an auction ends, so the page never computes the
+    // remaining time from the browser clock: a laptop whose clock is ten minutes out would
+    // otherwise show a countdown that disagrees with the auction.
+    secondsLeft: 0,
+    endedLocally: false,
+    admitted: false,
+    minimumBid: null,
+    // Distinct bidder ids seen on this page, plus the count the server reported at load, so
+    // "N bidders" matches the server's COUNT(DISTINCT bidder_id).
+    bidderIds: new Set(),
+    bidderCount: 0,
+    antiSnipeSeconds: 180,
+    heartbeatSeconds: 20,
+    socket: null,
+    reconnectAttempts: 0,
+    tickTimer: null,
+    heartbeatTimer: null
+  };
+
+  var FEED_LIMIT = 40;
+
+  // ---------------------------------------------------------------- first paint over HTTP
+
+  fetch('api/auctions/' + listingId, { credentials: 'same-origin' })
+    .then(function (res) {
+      if (!res.ok) { throw new Error('Could not load auction ' + listingId); }
+      return res.json();
+    })
+    .then(function (data) {
+      state.antiSnipeSeconds = data.antiSnipeSeconds || state.antiSnipeSeconds;
+      state.heartbeatSeconds = data.heartbeatSeconds || state.heartbeatSeconds;
+      state.minimumBid = data.minimumBid;
+
+      el.title.textContent = 'Section ' + data.section + ', row ' + data.row + ' - '
+        + data.quantity + (data.quantity === 1 ? ' ticket' : ' tickets');
+      el.seatDetail.textContent = 'Starting price $' + data.startingPrice
+        + '. Up to ' + data.maxBidders + ' bidders at a time.';
+
+      setPrice(data.currentPrice, data.highestBidderId, data.isHighestBidder);
+      setSecondsLeft(data.secondsLeft);
+      setWatchers(data.watchers);
+      state.bidderCount = data.bidderCount || 0;
+      setBidders(state.bidderCount);
+
+      if (data.status !== 'ACTIVE' || !data.active) {
+        showEnded('This auction has already ended.');
+      } else if (data.isSeller) {
+        // The server rejects a seller bidding on their own listing. Saying so up front is
+        // kinder than letting them type an amount and be refused.
+        lockBidding('This is your listing. Sellers cannot bid on their own tickets.');
+      } else if (typeof data.admitted === 'boolean') {
+        setSeat(data.admitted, data.queuePosition, data.queueLength);
+      } else {
+        lockBidding('Log in to place a bid.');
+      }
+
+      loadHistory();
+      connect();
+    })
+    .catch(function (err) {
+      el.title.textContent = 'Could not load this auction';
+      el.seatDetail.textContent = 'Refresh the page to try again.';
+      console.error(err);
+    });
+
+  /** The bids already placed, so the feed is not empty on arrival. */
+  function loadHistory() {
+    fetch('api/bids?listingId=' + listingId, { credentials: 'same-origin' })
+      .then(function (res) { return res.ok ? res.json() : { bids: [] }; })
+      .then(function (data) {
+        (data.bids || []).forEach(function (bid) {
+          addFeedRow(bid.amount, bid.bidderId, bid.createdAt, false);
+          state.bidderIds.add(bid.bidderId);
+        });
+        state.bidderCount = data.bidderCount || 0;
+        setBidders(Math.max(state.bidderIds.size, state.bidderCount));
+      })
+      .catch(function () { /* The feed is a nicety; the price and clock matter more. */ });
+  }
+
+  // ---------------------------------------------------------------- the socket
+
+  function connect() {
+    var scheme = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+    var base = window.location.pathname.replace(/\/[^/]*$/, '');
+    var socket = new WebSocket(scheme + window.location.host + base + '/ws/auctions/' + listingId);
+    state.socket = socket;
+
+    socket.onopen = function () {
+      state.reconnectAttempts = 0;
+      setConnection('live', 'Live');
+      startHeartbeat();
+    };
+
+    socket.onmessage = function (event) {
+      var message;
+      try {
+        message = JSON.parse(event.data);
+      } catch (e) {
+        return;
+      }
+      handle(message);
+    };
+
+    socket.onclose = function () {
+      stopHeartbeat();
+      if (state.endedLocally) {
+        // The server closes the room when the auction ends. That is not a dropped
+        // connection, so do not reconnect: there is nothing left to watch.
+        setConnection('offline', 'Auction ended');
+        return;
+      }
+      setConnection('offline', 'Reconnecting...');
+      scheduleReconnect();
+    };
+
+    socket.onerror = function () { setConnection('offline', 'Reconnecting...'); };
+  }
+
+  /**
+   * Reconnects with a delay that grows (1s, 2s, 4s ... up to 15s). A flat retry would mean
+   * every browser watching a restarted server hammering it at the same instant.
+   */
+  function scheduleReconnect() {
+    var delay = Math.min(15000, 1000 * Math.pow(2, state.reconnectAttempts));
+    state.reconnectAttempts += 1;
+    window.setTimeout(connect, delay);
+  }
+
+  function send(payload) {
+    if (state.socket && state.socket.readyState === WebSocket.OPEN) {
+      state.socket.send(JSON.stringify(payload));
+      return true;
+    }
+    return false;
+  }
+
+  /** Tells the server this browser is still here, so the bidding seat is not swept. */
+  function startHeartbeat() {
+    stopHeartbeat();
+    state.heartbeatTimer = window.setInterval(function () {
+      send({ action: 'heartbeat' });
+    }, state.heartbeatSeconds * 1000);
+  }
+
+  function stopHeartbeat() {
+    if (state.heartbeatTimer) {
+      window.clearInterval(state.heartbeatTimer);
+      state.heartbeatTimer = null;
+    }
+  }
+
+  // ---------------------------------------------------------------- messages in
+
+  function handle(message) {
+    switch (message.type) {
+      case 'STATE':
+        setPrice(message.currentPrice, message.highestBidderId);
+        setSecondsLeft(message.secondsLeft);
+        setWatchers(message.watchers);
+        if (typeof message.admitted === 'boolean') {
+          setSeat(message.admitted, message.queuePosition, message.queueLength);
+        }
+        break;
+
+      case 'BID_PLACED':
+        setPrice(message.currentPrice, message.highestBidderId);
+        setSecondsLeft(message.secondsLeft);
+        addFeedRow(message.currentPrice, message.highestBidderId, null, true);
+        countBidder(message.highestBidderId);
+        clearError();
+        el.button.disabled = !state.admitted;
+        // A late bid pushed the end time out. Saying so explains a countdown that just jumped
+        // up, which otherwise looks like a bug.
+        el.extended.hidden = !message.extended;
+        break;
+
+      case 'BID_REJECTED':
+        showError(message.message || 'That bid was not accepted.');
+        el.button.disabled = !state.admitted;
+        break;
+
+      case 'QUEUE_UPDATE':
+        setSeat(message.admitted, message.queuePosition, message.queueLength);
+        if (message.message) { el.queueDetail.textContent = message.message; }
+        break;
+
+      case 'AUCTION_ENDED':
+        showEnded(message.message || 'This auction has ended.');
+        break;
+
+      case 'WATCHERS':
+        setWatchers(message.watchers);
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  // ---------------------------------------------------------------- placing a bid
+
+  el.form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    clearError();
+
+    var text = el.amount.value.trim();
+    if (!/^[0-9]+(\.[0-9]{1,2})?$/.test(text)) {
+      showError('Enter an amount like 55.50.');
+      return;
+    }
+    if (state.minimumBid && Number(text) < Number(state.minimumBid)) {
+      // Checked here only to save a round trip. The server checks it again against the locked
+      // row, which is the check that actually decides the bid.
+      showError('The minimum bid is $' + state.minimumBid + '.');
+      return;
+    }
+
+    // The amount travels as a string. A JSON number goes through a double, where 55.50 becomes
+    // 55.499999999999996 and the cent is gone before the server sees it.
+    el.button.disabled = true;
+    if (!send({ action: 'bid', amount: text })) {
+      postBid(text);
+    }
+  });
+
+  /** Fallback for a browser whose WebSocket is blocked or still reconnecting. */
+  function postBid(amount) {
+    fetch('api/bids', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ listingId: listingId, amount: amount })
+    })
+      .then(function (res) {
+        return res.json().then(function (body) { return { ok: res.ok, body: body }; });
+      })
+      .then(function (result) {
+        if (!result.ok) {
+          showError(result.body.error || 'That bid was not accepted.');
+          return;
+        }
+        setPrice(result.body.currentPrice, null, true);
+        setSecondsLeft(result.body.secondsLeft);
+        el.extended.hidden = !result.body.extended;
+      })
+      .catch(function () { showError('We could not reach the server. Try again.'); })
+      .then(function () {
+        // Whatever happened, the button has to come back, or one failed bid locks the user out
+        // of bidding for the rest of the auction.
+        el.button.disabled = !state.admitted;
+      });
+  }
+
+  // ---------------------------------------------------------------- the countdown
+
+  /**
+   * Resets the countdown from a server-sent figure and keeps it ticking.
+   *
+   * The tick only subtracts a second from a number the server gave us, so a browser with a
+   * wrong clock still shows the right time left, and every message from the server pulls the
+   * page back into step.
+   */
+  function setSecondsLeft(seconds) {
+    if (typeof seconds !== 'number') { return; }
+    state.secondsLeft = Math.max(0, Math.floor(seconds));
+    renderCountdown();
+    if (!state.tickTimer) {
+      state.tickTimer = window.setInterval(tick, 1000);
+    }
+  }
+
+  function tick() {
+    if (state.secondsLeft > 0) {
+      state.secondsLeft -= 1;
+    }
+    renderCountdown();
+    // Reaching zero does not end the auction: the server closes it and says so. The page shows
+    // "ending..." until that message arrives, because a last-second bid may have extended it.
+  }
+
+  function renderCountdown() {
+    var seconds = state.secondsLeft;
+    if (seconds <= 0) {
+      el.countdown.textContent = state.endedLocally ? 'Ended' : 'Ending...';
+      el.countdown.dataset.state = 'ended';
+      return;
+    }
+    var hours = Math.floor(seconds / 3600);
+    var minutes = Math.floor((seconds % 3600) / 60);
+    var secs = seconds % 60;
+    el.countdown.textContent = hours > 0
+      ? hours + ':' + pad(minutes) + ':' + pad(secs)
+      : minutes + ':' + pad(secs);
+    el.countdown.dataset.state = seconds <= state.antiSnipeSeconds ? 'soon' : 'normal';
+  }
+
+  function pad(value) { return value < 10 ? '0' + value : String(value); }
+
+  // ---------------------------------------------------------------- rendering
+
+  function setPrice(amount, leaderId, isMine) {
+    if (amount === null || amount === undefined) { return; }
+    el.price.textContent = '$' + amount;
+    state.minimumBid = nextCent(amount);
+    el.hint.textContent = 'Next bid must be at least $' + state.minimumBid + '.';
+    if (isMine) {
+      el.leader.textContent = 'You are the highest bidder.';
+    } else if (leaderId) {
+      el.leader.textContent = 'Highest bid by user #' + leaderId + '.';
+    } else {
+      el.leader.textContent = 'No bids yet.';
+    }
+  }
+
+  /** "55.50" becomes "55.51". Done on strings so no cent is lost to floating point. */
+  function nextCent(amount) {
+    var cents = Math.round(Number(amount) * 100) + 1;
+    return (cents / 100).toFixed(2);
+  }
+
+  function setSeat(admitted, position, queueLength) {
+    state.admitted = !!admitted;
+    if (state.endedLocally) { return; }
+
+    if (state.admitted) {
+      el.queue.hidden = true;
+      el.amount.disabled = false;
+      el.button.disabled = false;
+      el.button.textContent = 'Place bid';
+      return;
+    }
+
+    el.queue.hidden = false;
+    el.queueHeadline.textContent = 'This auction is full.';
+    el.queueDetail.textContent = position > 0
+      ? 'You are number ' + position + ' of ' + queueLength
+        + ' waiting. You can bid as soon as a spot opens up.'
+      : 'You are watching. Log in and join to take a spot when one opens up.';
+    lockBidding(null);
+  }
+
+  /** Turns the bid form off, optionally explaining why. */
+  function lockBidding(reason) {
+    state.admitted = false;
+    el.amount.disabled = true;
+    el.button.disabled = true;
+    if (reason) { el.hint.textContent = reason; }
+  }
+
+  function showEnded(message) {
+    state.endedLocally = true;
+    state.secondsLeft = 0;
+    renderCountdown();
+    el.ended.hidden = false;
+    el.endedDetail.textContent = message;
+    el.queue.hidden = true;
+    lockBidding(null);
+    el.button.textContent = 'Auction closed';
+    if (state.tickTimer) {
+      window.clearInterval(state.tickTimer);
+      state.tickTimer = null;
+    }
+    stopHeartbeat();
+  }
+
+  function addFeedRow(amount, bidderId, isoTime, fresh) {
+    el.feedEmpty.hidden = true;
+    var row = document.createElement('li');
+    if (fresh) { row.className = 'fresh'; }
+
+    var who = document.createElement('span');
+    who.textContent = bidderId ? 'User #' + bidderId : 'A bidder';
+
+    var value = document.createElement('span');
+    value.className = 'amount';
+    value.textContent = '$' + amount;
+
+    var when = document.createElement('span');
+    when.className = 'muted';
+    when.textContent = formatTime(isoTime);
+
+    row.appendChild(who);
+    row.appendChild(when);
+    row.appendChild(value);
+    // A live bid goes on top. History arrives newest-first already, so appending it keeps that
+    // order instead of reversing it.
+    if (fresh) {
+      el.feed.insertBefore(row, el.feed.firstChild);
+    } else {
+      el.feed.appendChild(row);
+    }
+
+    // A busy auction would otherwise grow the list without limit.
+    while (el.feed.children.length > FEED_LIMIT) {
+      el.feed.removeChild(el.feed.lastChild);
+    }
+  }
+
+  function formatTime(isoTime) {
+    var date = isoTime ? new Date(isoTime) : new Date();
+    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function setWatchers(count) {
+    if (typeof count !== 'number') { return; }
+    el.watchers.textContent = count + ' watching';
+  }
+
+  function setBidders(count) {
+    el.bidders.textContent = count + (count === 1 ? ' bidder' : ' bidders');
+  }
+
+  /**
+   * Counts distinct bidders the way the server does. Keeping the ids seen, rather than adding
+   * one per bid, means a bidding war between two people does not read as "14 bidders".
+   */
+  function countBidder(bidderId) {
+    if (bidderId) { state.bidderIds.add(bidderId); }
+    setBidders(Math.max(state.bidderIds.size, state.bidderCount));
+  }
+
+  function setConnection(stateName, label) {
+    el.connection.dataset.state = stateName;
+    el.connection.textContent = label;
+  }
+
+  function showError(message) {
+    el.error.hidden = false;
+    el.error.textContent = message;
+  }
+
+  function clearError() {
+    el.error.hidden = true;
+    el.error.textContent = '';
+  }
+
+  // A browser closing the page should give its bidding seat up at once rather than waiting for
+  // the idle sweep, so the next person in the queue gets in sooner.
+  window.addEventListener('pagehide', function () {
+    if (state.socket) { state.socket.close(); }
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('api/auctions/' + listingId + '/leave');
+    }
+  });
+})();
