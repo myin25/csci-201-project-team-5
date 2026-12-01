@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Game calendar - USC Ticket Auction</title>
+  <link rel="stylesheet" href="css/calendar.css">
+</head>
+<body>
+  <!--
+    The USC game calendar. Open it as calendar.html, calendar.html?month=2026-12, or
+    calendar.html?month=2026-12&game=7 to open one game straight away.
+
+    Everything comes from /api/events (js/calendar.js):
+      GET  api/events?month=YYYY-MM   the games in a month, each with its open listing count
+      GET  api/events/{gameId}        one game and its open listings
+      POST api/events                 add a game (admins only; the form is hidden for everyone else)
+
+    All dates and times are shown in USC time (America/Los_Angeles), whatever time zone the
+    browser is in, so a 7:30 pm kickoff always reads 7:30 pm.
+  -->
+  <header class="topbar">
+    <a class="back" href="index.html">&larr; Home</a>
+    <span class="brand">USC Ticket Auction</span>
+  </header>
+
+  <main class="page">
+    <section class="month-bar">
+      <button type="button" id="prev-month" class="nav" aria-label="Previous month">&lsaquo;</button>
+      <h1 id="month-title">Game calendar</h1>
+      <button type="button" id="next-month" class="nav" aria-label="Next month">&rsaquo;</button>
+      <button type="button" id="this-month" class="link-button">This month</button>
+    </section>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <div class="layout">
+      <section class="calendar" aria-label="Games this month">
+        <div class="weekdays" aria-hidden="true">
+          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+        </div>
+        <!-- 35 or 42 day cells, built by calendar.js -->
+        <div id="grid" class="grid"></div>
+        <p id="empty-month" class="muted empty" hidden>No USC games this month.</p>
+      </section>
+
+      <!-- The game someone clicked on, with its open listings -->
+      <aside id="detail" class="detail" hidden aria-live="polite">
+        <button type="button" id="close-detail" class="close" aria-label="Close">&times;</button>
+        <p class="eyebrow">USC vs</p>
+        <h2 id="detail-opponent"></h2>
+        <p id="detail-when" class="when"></p>
+        <p id="detail-where" class="muted"></p>
+        <p id="detail-description" class="description"></p>
+
+        <h3 id="listings-heading">Tickets</h3>
+        <p id="no-listings" class="muted" hidden>No tickets listed for this game yet.</p>
+        <ul id="listings" class="listings"></ul>
+      </aside>
+    </div>
+
+    <!-- Only shown to admins (the API says canCreate: true) -->
+    <section id="admin" class="admin" hidden>
+      <h2>Add a game</h2>
+      <form id="add-game" novalidate>
+        <label for="opponent">Opponent</label>
+        <input type="text" id="opponent" name="opponent" maxlength="100" required placeholder="UCLA">
+
+        <label for="game-date">Kickoff (USC time)</label>
+        <input type="datetime-local" id="game-date" name="gameDate" required>
+
+        <label for="location">Location</label>
+        <input type="text" id="location" name="location" maxlength="100" required placeholder="LA Memorial Coliseum">
+
+        <label for="description">Description <span class="muted">(optional)</span></label>
+        <textarea id="description" name="description" maxlength="1000" rows="3" placeholder="Rivalry game, Senior Night..."></textarea>
+
+        <p id="form-error" class="form-error" role="alert"></p>
+        <button type="submit" id="add-button" class="primary">Add game</button>
+      </form>
+    </section>
+  </main>
+
+  <script src="js/calendar.js"></script>
+</body>
+</html>

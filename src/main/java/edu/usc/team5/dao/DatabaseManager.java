@@ -128,6 +128,13 @@ public class DatabaseManager {
 
     // ================================================================== games
 
+    /** Adds a game to the calendar. Inputs must already be validated (EventService does it). Returns game_id. */
+    public int createGame(String opponent, Instant gameDate, String location, String description)
+            throws SQLException {
+        return (int) insert("INSERT INTO Games (opponent, game_date, location, description) VALUES (?, ?, ?, ?)",
+                "game_id", opponent, gameDate, location, description);
+    }
+
     public List<Game> getUpcomingGames() throws SQLException {
         return queryList("SELECT * FROM Games WHERE game_date >= ? ORDER BY game_date",
                 DatabaseManager::toGame, Clock.now());
