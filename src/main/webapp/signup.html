@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Create account · Trojan Ticket Exchange</title>
+  <link rel="stylesheet" href="css/account.css">
+</head>
+<body>
+<header class="nav"><a class="brand" href="index.html">Trojan Ticket Exchange</a></header>
+<main class="narrow">
+  <h1>Join the Trojan community.</h1>
+  <p>Verify your USC email to create your account.</p>
+  <form id="signup-form" class="box">
+    <label for="firstName">First name</label>
+    <input id="firstName" autocomplete="given-name" maxlength="50" required>
+    <label for="lastName">Last name</label>
+    <input id="lastName" autocomplete="family-name" maxlength="50" required>
+    <label for="username">Username</label>
+    <input id="username" autocomplete="username" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]{3,30}" autocapitalize="none" required>
+    <p class="small muted">3–30 letters, numbers, or underscores.</p>
+    <label for="email">USC email</label>
+    <input id="email" type="email" autocomplete="email" maxlength="100" autocapitalize="none" required>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+    <p class="small muted">At least 8 characters; at most 72 UTF-8 bytes.</p>
+    <label for="confirmPassword">Confirm password</label>
+    <input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+    <button id="send-code" type="button">Send verification code</button>
+    <p id="code-status" role="status" aria-live="polite"></p>
+    <label for="code">Six-digit verification code</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+    <p class="small muted">Codes expire in 10 minutes. Requesting a new code replaces the previous one.</p>
+    <button id="create-account" type="submit">Verify &amp; create account</button>
+    <p id="signup-error" class="form-message" role="alert"></p>
+  </form>
+  <section class="box"><p>Already registered? <a href="login.html">Sign in</a></p>
+    <a href="index.html">Continue as guest</a></section>
+</main>
+<script src="js/api.js"></script>
+<script src="js/signup.js"></script>
+</body>
+</html>
