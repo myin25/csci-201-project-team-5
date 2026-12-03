@@ -21,6 +21,18 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+/**
+ * Listing creation against a real MySQL database.
+ *
+ * <p>Unlike ListingServiceTest, DatabaseManager is not mocked here.
+ * The test checks that a listing and its associated tickets are actually
+ * saved and can be retrieved from the database.
+ *
+ * <p>Skipped unless {@code RUN_DB_TESTS=true}. The connection must point
+ * to {@code ticket_auction_test} to avoid modifying the application's
+ * regular database. Records created by the test are deleted afterwards
+ * using their generated IDs.
+ */
 class ListingServiceIntegrationTest {
 
     private final DatabaseManager db = new DatabaseManager();
@@ -30,6 +42,7 @@ class ListingServiceIntegrationTest {
     private int gameId;
     private int listingId;
 
+    /** Database tests must be explicitly enabled and use the test database. */
     @BeforeAll
     static void checkTestDatabase() throws SQLException {
 
@@ -44,9 +57,16 @@ class ListingServiceIntegrationTest {
         }
     }
 
+    // ---------------------------------------------------------------- create
+
+    /**
+     * A valid listing is saved with its tickets and initial auction state,
+     * and can be retrieved alongside the game it belongs to.
+     */
     @Test
     void listingIsCreatedWithTickets() throws Exception {
 
+        // Use a unique username so repeated test runs do not conflict.
         String username = "test_" +
             UUID.randomUUID().toString().substring(0, 8);
 
@@ -58,6 +78,7 @@ class ListingServiceIntegrationTest {
             "Seller"
         );
 
+        // The game starts tomorrow, leaving enough time for a valid auction.
         Instant now = Instant.now();
 
         gameId = db.createGame(
@@ -68,7 +89,6 @@ class ListingServiceIntegrationTest {
         );
 
         NewListing input = new NewListing();
-
         input.gameId = gameId;
         input.section = "101";
         input.seatRow = "A";
@@ -80,6 +100,7 @@ class ListingServiceIntegrationTest {
 
         assertTrue(listingId > 0);
 
+        // Read the listing back from the database to verify what was saved.
         Listing saved = db.getListingById(listingId)
             .orElseThrow();
 
@@ -89,10 +110,12 @@ class ListingServiceIntegrationTest {
         assertEquals("A", saved.getSeatRow());
         assertEquals(2, saved.getQuantity());
 
+        // Compare monetary values numerically, regardless of decimal scale.
         assertEquals(0,
             new BigDecimal("50.00")
                 .compareTo(saved.getStartingPrice()));
 
+        // Before the first bid, the current price equals the starting price.
         assertEquals(0,
             saved.getStartingPrice()
                 .compareTo(saved.getCurrentPrice()));
@@ -100,13 +123,24 @@ class ListingServiceIntegrationTest {
         assertEquals(ListingStatus.ACTIVE, saved.getStatus());
         assertNull(saved.getHighestBidderId());
 
+        // Creating a listing for two tickets should give the seller two tickets.
         assertEquals(2, db.getUserTickets(sellerId).size());
 
+        // The listing must also be retrievable through its associated game,
+        // which is how the calendar retrieves listings for an event.
         assertTrue(db.getListingsByGame(gameId)
             .stream()
             .anyMatch(l -> l.getListingId() == listingId));
     }
 
+    // ---------------------------------------------------------------- cleanup
+
+    /**
+     * Deletes only the records created by this test.
+     *
+     * Tickets are deleted before their listing, and the listing before
+     * its game and seller, to respect foreign key dependencies.
+     */
     @AfterEach
     void cleanUp() throws SQLException {
 
@@ -129,6 +163,7 @@ class ListingServiceIntegrationTest {
         }
     }
 
+    /** Executes a cleanup statement using the generated ID of a test record. */
     private void delete(String sql, int id) throws SQLException {
 
         try (Connection c = Db.getConnection();
@@ -139,6 +174,7 @@ class ListingServiceIntegrationTest {
         }
     }
 
+    /** Releases the database connection pool after the tests finish. */
     @AfterAll
     static void closePool() {
         Db.shutdown();

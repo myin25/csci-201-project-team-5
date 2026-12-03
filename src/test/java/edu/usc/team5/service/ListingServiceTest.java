@@ -21,6 +21,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+/**
+ * The rules for creating a ticket listing for an existing game.
+ *
+ * <p>DatabaseManager is a mock, so no database is needed.
+ * Accepted listings are checked for their initial auction state,
+ * and invalid listings must be refused before anything is inserted.
+ *
+ * <p>The clock is fixed so auction duration and kickoff validation
+ * can be tested consistently regardless of when the tests are run.
+ */
 class ListingServiceTest {
 
     private static final Instant NOW =
@@ -35,10 +45,10 @@ class ListingServiceTest {
     @BeforeEach
     void setUp() throws Exception {
         Clock.setFixed(NOW);
-
         db = mock(DatabaseManager.class);
         service = new ListingService(db);
 
+        // An existing game with kickoff 24 hours from the fixed time.
         Game game = new Game(
             GAME_ID,
             "UCLA",
@@ -51,11 +61,17 @@ class ListingServiceTest {
             .thenReturn(Optional.of(game));
     }
 
+    /** Restore the real clock so other tests are not affected. */
     @AfterEach
     void resetClock() {
         Clock.reset();
     }
 
+    /**
+     * A valid listing that ends one hour from now.
+     * Each test can change an individual field to check a specific rule
+     * without having to rebuild the entire input.
+     */
     private NewListing validListing() {
         NewListing input = new NewListing();
 
@@ -81,6 +97,8 @@ class ListingServiceTest {
 
         assertEquals(42, id);
 
+        // Capture the listing passed to DatabaseManager so its fields
+        // can be checked without inserting anything into a real database.
         ArgumentCaptor<Listing> captor =
             ArgumentCaptor.forClass(Listing.class);
 
@@ -93,13 +111,20 @@ class ListingServiceTest {
         assertEquals("101", saved.getSection());
         assertEquals("A", saved.getSeatRow());
         assertEquals(2, saved.getQuantity());
+
         assertEquals(new BigDecimal("50.00"),
             saved.getStartingPrice());
+
+        // A new auction is active immediately, with its current price
+        // equal to the starting price and no highest bidder.
         assertEquals(saved.getStartingPrice(),
             saved.getCurrentPrice());
+
         assertEquals(ListingStatus.ACTIVE,
             saved.getStatus());
+
         assertNull(saved.getHighestBidderId());
+
         assertEquals(NOW, saved.getStartTime());
         assertEquals(NOW.plusSeconds(3600),
             saved.getEndTime());
@@ -125,6 +150,10 @@ class ListingServiceTest {
 
     // ---------------------------------------------------------------- refused
 
+    /**
+     * Checks that invalid input produces the expected error message
+     * and never reaches the database insertion method.
+     */
     private void assertRefused(NewListing input, String message)
             throws Exception {
 
@@ -147,6 +176,7 @@ class ListingServiceTest {
     @Test
     void blankSectionIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.section = " ";
 
         assertRefused(input,
@@ -156,6 +186,7 @@ class ListingServiceTest {
     @Test
     void longSectionIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.section = "x".repeat(11);
 
         assertRefused(input,
@@ -165,6 +196,7 @@ class ListingServiceTest {
     @Test
     void blankSeatRowIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.seatRow = "";
 
         assertRefused(input,
@@ -174,6 +206,7 @@ class ListingServiceTest {
     @Test
     void zeroQuantityIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.quantity = 0;
 
         assertRefused(input,
@@ -183,6 +216,7 @@ class ListingServiceTest {
     @Test
     void excessiveQuantityIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.quantity = 11;
 
         assertRefused(input,
@@ -192,6 +226,7 @@ class ListingServiceTest {
     @Test
     void negativePriceIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.startingPrice = new BigDecimal("-50.00");
 
         assertRefused(input,
@@ -201,6 +236,7 @@ class ListingServiceTest {
     @Test
     void zeroPriceIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.startingPrice = BigDecimal.ZERO;
 
         assertRefused(input,
@@ -210,6 +246,7 @@ class ListingServiceTest {
     @Test
     void excessiveDecimalPlacesAreRefused() throws Exception {
         NewListing input = validListing();
+
         input.startingPrice = new BigDecimal("50.001");
 
         assertRefused(input, "Invalid starting price");
@@ -218,6 +255,7 @@ class ListingServiceTest {
     @Test
     void excessivePriceIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.startingPrice = new BigDecimal("100000000.00");
 
         assertRefused(input, "Invalid starting price");
@@ -226,6 +264,7 @@ class ListingServiceTest {
     @Test
     void nonexistentGameIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.gameId = 999;
 
         when(db.getGameById(999))
@@ -237,6 +276,7 @@ class ListingServiceTest {
     @Test
     void pastEndTimeIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.endTime = NOW.minusSeconds(60);
 
         assertRefused(input,
@@ -246,15 +286,18 @@ class ListingServiceTest {
     @Test
     void missingEndTimeIsRefused() throws Exception {
         NewListing input = validListing();
+
         input.endTime = null;
 
         assertRefused(input,
             "Auction end time must be in the future");
     }
-    
+
     @Test
     void priceAboveTeamMaximumIsRefused() throws Exception {
         NewListing input = validListing();
+
+        // One cent above the shared Validator's $10,000 limit.
         input.startingPrice = new BigDecimal("10000.01");
 
         assertRefused(input, "Invalid starting price");
@@ -263,6 +306,8 @@ class ListingServiceTest {
     @Test
     void auctionShorterThanFiveMinutesIsRefused() throws Exception {
         NewListing input = validListing();
+
+        // One second below the minimum auction duration.
         input.endTime = NOW.plusSeconds(299);
 
         assertRefused(input,
@@ -273,6 +318,8 @@ class ListingServiceTest {
     @Test
     void auctionEndingAfterKickoffIsRefused() throws Exception {
         NewListing input = validListing();
+
+        // One second after the game's scheduled kickoff.
         input.endTime = NOW.plusSeconds(86401);
 
         assertRefused(input,
@@ -280,4 +327,3 @@ class ListingServiceTest {
             + "and end no later than kickoff");
     }
 }
-
