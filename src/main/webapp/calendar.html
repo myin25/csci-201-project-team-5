@@ -56,6 +56,58 @@
         <h3 id="listings-heading">Tickets</h3>
         <p id="no-listings" class="muted" hidden>No tickets listed for this game yet.</p>
         <ul id="listings" class="listings"></ul>
+        
+        <hr>
+		<h3>Create a listing</h3>
+		<form id="add-listing">
+		
+		    <label for="listing-section">Section</label>
+		    <input type="text"
+		           id="listing-section"
+		           maxlength="10"
+		           placeholder="101"
+		           required>
+		
+		    <label for="listing-row">Seat row</label>
+		    <input type="text"
+		           id="listing-row"
+		           maxlength="10"
+		           placeholder="A"
+		           required>
+		
+		    <label for="listing-quantity">Quantity</label>
+		    <input type="number"
+		           id="listing-quantity"
+		           min="1"
+		           max="10"
+		           value="1"
+		           required>
+		
+		    <label for="listing-price">Starting price ($)</label>
+		    <input type="number"
+		           id="listing-price"
+		           min="0.01"
+		           max="99999999.99"
+		           step="0.01"
+		           placeholder="50.00"
+		           required>
+		
+		    <label for="listing-end">Auction ends (USC time)</label>
+		    <input type="datetime-local"
+		           id="listing-end"
+		           required>
+		
+		    <p id="listing-error"
+		       class="form-error"
+		       role="alert"></p>
+		
+		    <button type="submit"
+		            id="listing-button"
+		            class="primary">
+		        Create listing
+		    </button>
+		</form>
+		
       </aside>
     </div>
 

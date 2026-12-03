@@ -295,3 +295,28 @@ body {
   .day-number::after { content: attr(data-label); font-size: 0.95rem; font-weight: 600; }
   .month-bar h1 { font-size: 1.25rem; min-width: 0; }
 }
+
+/* ---------------------------------------------------------------- listing form */
+
+#add-listing label {
+    display: block;
+    margin: 0.75rem 0 0.25rem;
+    font-weight: 600;
+}
+
+#add-listing input {
+    width: 100%;
+    padding: 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    font: inherit;
+}
+
+#add-listing input:focus {
+    outline: 2px solid var(--gold);
+    border-color: var(--cardinal);
+}
+
+#add-listing .primary {
+    width: 100%;
+}

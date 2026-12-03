@@ -421,6 +421,77 @@
       });
   }
 
+  // ------------------------------------------------------------------ create listing
+
+  function submitListing(e) {
+      e.preventDefault();
+
+      el.listingError.textContent = '';
+
+      var gameId = state.selectedGameId;
+
+      if (gameId === null) {
+          el.listingError.textContent = 'Please select a game';
+          return;
+      }
+
+      var section = document.getElementById('listing-section').value.trim();
+      var seatRow = document.getElementById('listing-row').value.trim();
+      var quantity = Number(document.getElementById('listing-quantity').value);
+      var startingPrice = document.getElementById('listing-price').value;
+      var endTime = uscWallTimeToIso(
+          document.getElementById('listing-end').value
+      );
+
+      if (section === '' || seatRow === '') {
+          el.listingError.textContent = 'Section and seat row are required';
+          return;
+      }
+
+      if (endTime === null || new Date(endTime).getTime() <= Date.now()) {
+          el.listingError.textContent = 'Auction must end in the future';
+          return;
+      }
+
+      var body = {
+          gameId: gameId,
+          section: section,
+          seatRow: seatRow,
+          quantity: quantity,
+          startingPrice: startingPrice,
+          endTime: endTime
+      };
+
+      el.listingButton.disabled = true;
+
+      fetch('api/listings', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+      })
+          .then(readJson)
+          .then(function (created) {
+              if (state.selectedGameId === gameId) {
+                  el.listingForm.reset();
+              }
+
+              return loadMonth().then(function () {
+                  if (state.selectedGameId === gameId) {
+                      openGame(gameId);
+                  }
+
+                  setStatus('Listing created successfully', false);
+              });
+          })
+          .catch(function (err) {
+              el.listingError.textContent = err.message;
+          })
+          .then(function () {
+              el.listingButton.disabled = false;
+          });
+  }
+  
   // ------------------------------------------------------------------ page setup
 
   function setStatus(message, isError) {
@@ -477,12 +548,16 @@
     el.form = document.getElementById('add-game');
     el.formError = document.getElementById('form-error');
     el.addButton = document.getElementById('add-button');
+	el.listingForm = document.getElementById('add-listing');
+	el.listingError = document.getElementById('listing-error');
+	el.listingButton = document.getElementById('listing-button');
 
     document.getElementById('prev-month').addEventListener('click', function () { changeMonth(-1); });
     document.getElementById('next-month').addEventListener('click', function () { changeMonth(1); });
     document.getElementById('this-month').addEventListener('click', goToThisMonth);
     document.getElementById('close-detail').addEventListener('click', closeDetail);
     el.form.addEventListener('submit', submitGame);
+	el.listingForm.addEventListener('submit', submitListing);
 
     var startGame = readStartingPoint();
     loadMonth().then(function () {
