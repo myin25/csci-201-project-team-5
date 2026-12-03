@@ -15,7 +15,7 @@ import java.util.Optional;
  */
 public class PasswordResetDAO extends BaseDAO<PasswordResetDAO.ResetCode> {
 
-    private static final String TYPE = "PASSWORD_RESET";
+    private final String type;
 
     /** A saved reset code. Only the SHA-256 hash of the code is stored. */
     public record ResetCode(int verificationId, String email, String tokenHash, int attempts,
@@ -23,7 +23,16 @@ public class PasswordResetDAO extends BaseDAO<PasswordResetDAO.ResetCode> {
     }
 
     public PasswordResetDAO() {
+        this("PASSWORD_RESET");
+    }
+
+    /** Shared code storage; each purpose remains isolated. */
+    protected PasswordResetDAO(String type) {
         super("EmailVerifications", "verification_id");
+        if (!"SIGNUP".equals(type) && !"PASSWORD_RESET".equals(type)) {
+            throw new IllegalArgumentException("Unknown verification purpose");
+        }
+        this.type = type;
     }
 
     @Override
@@ -47,11 +56,11 @@ public class PasswordResetDAO extends BaseDAO<PasswordResetDAO.ResetCode> {
     public void replaceCode(Connection conn, String email, int userId, String tokenHash, Instant expiresAt)
             throws SQLException {
         update(conn, "DELETE FROM EmailVerifications WHERE email = ? AND type = ? AND used_at IS NULL",
-            email, TYPE);
+            email, type);
         insert(conn,
             "INSERT INTO EmailVerifications (email, user_id, token_hash, type, attempts, expires_at) "
             + "VALUES (?, ?, ?, ?, 0, ?)",
-            email, userId, tokenHash, TYPE, expiresAt);
+            email, userId, tokenHash, type, expiresAt);
     }
 
     /** The email's current unused reset code, if it has one. */
@@ -65,7 +74,7 @@ public class PasswordResetDAO extends BaseDAO<PasswordResetDAO.ResetCode> {
         return queryOne(conn,
             "SELECT * FROM EmailVerifications WHERE email = ? AND type = ? AND used_at IS NULL "
             + "ORDER BY verification_id DESC",
-            email, TYPE);
+            email, type);
     }
 
     /** Counts one wrong guess against a code. */
