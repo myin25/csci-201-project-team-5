@@ -1,5 +1,7 @@
 package edu.usc.team5.service;
 
+import edu.usc.team5.model.Game;
+import edu.usc.team5.util.Validator;
 import edu.usc.team5.dao.DatabaseManager;
 import edu.usc.team5.model.Listing;
 import edu.usc.team5.model.ListingStatus;
@@ -47,17 +49,17 @@ public class ListingService {
         String section = trimOrNull(input.section);
         String seatRow = trimOrNull(input.seatRow);
 
-        if (section == null || section.length() > 10) {
+        if (!Validator.isValidSeatField(section)) {
             throw new InvalidListingException(
                 "Section must contain 1 to 10 characters");
         }
 
-        if (seatRow == null || seatRow.length() > 10) {
+        if (!Validator.isValidSeatField(seatRow)) {
             throw new InvalidListingException(
                 "Seat row must contain 1 to 10 characters");
         }
 
-        if (input.quantity < 1 || input.quantity > 10) {
+        if (!Validator.isValidQuantity(input.quantity)) {
             throw new InvalidListingException(
                 "Quantity must be between 1 and 10");
         }
@@ -68,26 +70,29 @@ public class ListingService {
                 "Starting price must be greater than zero");
         }
 
-        if (input.startingPrice.scale() > 2
-                || input.startingPrice.compareTo(
-                    new BigDecimal("99999999.99")) > 0) {
+        if (!Validator.isValidPrice(input.startingPrice)) {
             throw new InvalidListingException(
                 "Invalid starting price");
         }
 
-        if (db.getGameById(input.gameId).isEmpty()) {
-            throw new InvalidListingException(
-                "Game does not exist");
-        }
-
-        Instant now = Clock.now();
+        Game game = db.getGameById(input.gameId)
+            .orElseThrow(() -> new InvalidListingException(
+                "Game does not exist"));
 
         if (input.endTime == null
-                || !input.endTime.isAfter(now.truncatedTo(
-                    java.time.temporal.ChronoUnit.SECONDS).plusSeconds(1))) {
+                || !input.endTime.isAfter(Clock.now())) {
             throw new InvalidListingException(
                 "Auction end time must be in the future");
         }
+
+        if (!Validator.isValidEndTime(
+                input.endTime, game.gameDate())) {
+            throw new InvalidListingException(
+                "Auction must last at least 5 minutes "
+                + "and end no later than kickoff");
+        }
+
+        Instant now = Clock.now();
 
         Listing listing = new Listing(
             0,

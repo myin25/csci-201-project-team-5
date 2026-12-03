@@ -251,4 +251,33 @@ class ListingServiceTest {
         assertRefused(input,
             "Auction end time must be in the future");
     }
+    
+    @Test
+    void priceAboveTeamMaximumIsRefused() throws Exception {
+        NewListing input = validListing();
+        input.startingPrice = new BigDecimal("10000.01");
+
+        assertRefused(input, "Invalid starting price");
+    }
+
+    @Test
+    void auctionShorterThanFiveMinutesIsRefused() throws Exception {
+        NewListing input = validListing();
+        input.endTime = NOW.plusSeconds(299);
+
+        assertRefused(input,
+            "Auction must last at least 5 minutes "
+            + "and end no later than kickoff");
+    }
+
+    @Test
+    void auctionEndingAfterKickoffIsRefused() throws Exception {
+        NewListing input = validListing();
+        input.endTime = NOW.plusSeconds(86401);
+
+        assertRefused(input,
+            "Auction must last at least 5 minutes "
+            + "and end no later than kickoff");
+    }
 }
+
