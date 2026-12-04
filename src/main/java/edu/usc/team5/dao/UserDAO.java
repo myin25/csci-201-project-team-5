@@ -95,6 +95,16 @@ public class UserDAO extends BaseDAO<User> {
         return update(conn, "UPDATE Users SET password_hash = ? WHERE user_id = ?", passwordHash, userId) == 1;
     }
 
+    /** Called by signup inside the same transaction that consumes its verification code. */
+    public User createVerified(Connection conn, String username, String email, String passwordHash,
+            String firstName, String lastName, Instant now) throws SQLException {
+        long id = insert(conn,
+            "INSERT INTO Users (username, email, password_hash, first_name, last_name, "
+            + "is_verified, role, last_login) VALUES (?, ?, ?, ?, ?, ?, 'USER', ?)",
+            username, email, passwordHash, firstName, lastName, true, now);
+        return findById(conn, id).orElseThrow(() -> new SQLException("Created user could not be read"));
+    }
+
     /** Records the time of a successful login, shown on the account page. */
     public boolean updateLastLogin(int userId, Instant when) throws SQLException {
         return update("UPDATE Users SET last_login = ? WHERE user_id = ?", when, userId) == 1;
