@@ -9,16 +9,20 @@
   let profile = null;
 
   document.addEventListener('DOMContentLoaded', async () => {
-    setUpTabs();
-    setUpForms();
     try {
       showProfile(await api('api/account'));
+      document.getElementById('account-signin').hidden = true;
+      document.getElementById('account-logout').hidden = false;
+      setUpTabs();
+      setUpForms();
       await loadDashboard();
     } catch (error) {
       if (error.status !== 401) {
         showPageError(error.message);
       }
       return;
+    } finally {
+      document.getElementById('page-loading').hidden = true;
     }
     document.getElementById('page').hidden = false;
     setInterval(() => loadDashboard().catch(() => {}), DASHBOARD_REFRESH_MS);
