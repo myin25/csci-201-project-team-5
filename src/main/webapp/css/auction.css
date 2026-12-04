@@ -90,6 +90,10 @@ h2 { font-size: 1rem; margin: 0 0 0.5rem; }
 
 /* ---------------------------------------------------------------- banners */
 
+/* .banner and friends set display, which would otherwise beat the HTML hidden attribute and
+   show "Auction ended" on a live auction. */
+[hidden] { display: none !important; }
+
 .banner {
   padding: 0.75rem 1rem;
   border-radius: 0.5rem;

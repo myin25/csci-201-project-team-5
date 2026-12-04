@@ -19,6 +19,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Ending an auction: paying the seller, handing over the tickets, and telling everyone.
@@ -52,6 +54,8 @@ import java.util.Optional;
  * container.
  */
 public class AuctionCloserService {
+
+    private static final Logger LOG = Logger.getLogger(AuctionCloserService.class.getName());
 
     /** How many auctions one sweep settles, so a backlog cannot hold locks for minutes. */
     private static final int BATCH_SIZE = 100;
@@ -93,9 +97,16 @@ public class AuctionCloserService {
         List<Integer> due = listings.findDueForClosing(Clock.now(), BATCH_SIZE);
         List<AuctionOutcome> outcomes = new ArrayList<>(due.size());
         for (int listingId : due) {
-            AuctionOutcome outcome = closeListing(listingId);
-            if (outcome.ending() != AuctionOutcome.Ending.SKIPPED) {
-                outcomes.add(outcome);
+            try {
+                AuctionOutcome outcome = closeListing(listingId);
+                if (outcome.ending() != AuctionOutcome.Ending.SKIPPED) {
+                    outcomes.add(outcome);
+                }
+            } catch (SQLException | RuntimeException e) {
+                // Log and move on. Without this, a listing that keeps failing would come up
+                // first on every sweep (they are ordered by end time) and block every auction
+                // behind it from ever closing.
+                LOG.log(Level.SEVERE, "Could not close listing " + listingId + "; will retry", e);
             }
         }
         return outcomes;

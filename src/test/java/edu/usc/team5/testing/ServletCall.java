@@ -59,6 +59,7 @@ public final class ServletCall {
         when(request.getMethod()).thenReturn(method);
         when(request.getPathInfo()).thenReturn(pathInfo);
         when(request.getRequestURI()).thenReturn("/api/test" + (pathInfo == null ? "" : pathInfo));
+        when(request.getContentType()).thenReturn("application/json");
         when(request.getReader()).thenReturn(new BufferedReader(new StringReader(json)));
         when(request.getParameter("all")).thenReturn(allParam);
         when(request.getDateHeader("If-Modified-Since")).thenReturn(-1L);

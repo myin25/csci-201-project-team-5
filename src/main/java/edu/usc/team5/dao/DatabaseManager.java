@@ -60,7 +60,8 @@ public class DatabaseManager {
     }
 
     public Optional<User> getUserByUsername(String username) throws SQLException {
-        return queryOne("SELECT * FROM Users WHERE username = ?", DatabaseManager::toUser, username);
+        return queryOne("SELECT * FROM Users WHERE LOWER(username) = LOWER(?)",
+                DatabaseManager::toUser, username);
     }
 
     public Optional<User> getUserByEmail(String email) throws SQLException {

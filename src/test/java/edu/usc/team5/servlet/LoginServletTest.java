@@ -56,6 +56,7 @@ class LoginServletTest {
         when(request.getMethod()).thenReturn(method);
         when(request.getRequestURI()).thenReturn("/api/test");
         when(request.getRemoteAddr()).thenReturn("10.0.0.7");
+        when(request.getContentType()).thenReturn("application/json");
         when(request.getReader()).thenReturn(new BufferedReader(new StringReader(json)));
         session = mock(HttpSession.class);
         when(request.getSession(true)).thenReturn(session);

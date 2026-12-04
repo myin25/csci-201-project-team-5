@@ -143,6 +143,8 @@ class AccountDaoIntegrationTest {
             assertNull(user.profilePicUrl());
 
             assertEquals(id, users.findByUsername(c, user.username()).orElseThrow().userId());
+            // Upper/lower case must not matter, on Postgres as well as MySQL
+            assertEquals(id, users.findByUsername(c, user.username().toUpperCase()).orElseThrow().userId());
             assertEquals(id, users.findByEmail(c, user.email().toUpperCase()).orElseThrow().userId());
             assertTrue(users.findByUsername(c, "no_such_user_x").isEmpty());
 

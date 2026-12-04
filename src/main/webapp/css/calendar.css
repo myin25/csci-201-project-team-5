@@ -1,3 +1,6 @@
+/* Keep the HTML hidden attribute working even on elements that set display. */
+[hidden] { display: none !important; }
+
 /*
  * Styles for the USC game calendar.
  *
