@@ -77,11 +77,14 @@ public class SignupService {
         Instant now = Clock.now();
         if (!now.isBefore(saved.expiresAt()) || saved.attempts() >= PasswordResetService.MAX_ATTEMPTS)
             throw new ApiException(400, INVALID);
+        // Use up a guess before checking the code, in one database step (same as password reset),
+        // so a burst of guesses sent at the same moment cannot all slip past the 5-guess limit.
+        if (!codes.useAttempt(saved.verificationId(), PasswordResetService.MAX_ATTEMPTS))
+            throw new ApiException(400, INVALID);
         String code = body.code() == null ? "" : body.code().trim();
         String hash = PasswordResetService.hash(code);
         if (!code.matches("[0-9]{6}") || !MessageDigest.isEqual(
                 hash.getBytes(StandardCharsets.UTF_8), saved.tokenHash().getBytes(StandardCharsets.UTF_8))) {
-            codes.addAttempt(saved.verificationId());
             throw new ApiException(400, INVALID);
         }
         try {

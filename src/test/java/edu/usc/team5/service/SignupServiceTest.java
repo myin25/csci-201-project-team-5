@@ -29,6 +29,7 @@ class SignupServiceTest {
         when(users.findByEmail(anyString())).thenReturn(Optional.empty());
         when(users.findByUsername(anyString())).thenReturn(Optional.empty());
         when(codes.findUnused(anyString())).thenReturn(Optional.empty());
+        when(codes.useAttempt(anyInt(), anyInt())).thenReturn(true);
         user = new User(9,"adam","adam@usc.edu","hash","Adam","Botros",null,true,
             User.Role.USER,new BigDecimal("1000.00"),now,now);
     }
@@ -107,19 +108,34 @@ class SignupServiceTest {
     @Test void wrongCodeCountsAttempt() throws Exception {
         saved(now.plusSeconds(600),0);
         rejects(400, () -> service.signup(request("adam@usc.edu","SecurePass123","SecurePass123","654321")));
-        verify(codes).addAttempt(7);
+        verify(codes).useAttempt(7, PasswordResetService.MAX_ATTEMPTS);
         verify(codes,never()).createVerified(anyInt(),anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
     }
     @Test void malformedCodeCountsAttempt() throws Exception {
         saved(now.plusSeconds(600),0);
         rejects(400, () -> service.signup(request("adam@usc.edu","SecurePass123","SecurePass123",null)));
-        verify(codes).addAttempt(7);
+        verify(codes).useAttempt(7, PasswordResetService.MAX_ATTEMPTS);
     }
     @Test void exactExpiryIsRejected() throws Exception {
         saved(now,0); rejects(400, () -> service.signup(valid()));
     }
     @Test void fiveWrongGuessesBlockCorrectCode() throws Exception {
         saved(now.plusSeconds(600),5); rejects(400, () -> service.signup(valid()));
+    }
+    @Test void noGuessesLeftRejectsEvenTheRightCode() throws Exception {
+        saved(now.plusSeconds(600),4);
+        when(codes.useAttempt(7, PasswordResetService.MAX_ATTEMPTS)).thenReturn(false);
+        rejects(400, () -> service.signup(valid()));
+        verify(codes,never()).createVerified(anyInt(),anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
+    }
+    @Test void rightCodeUsesAGuessBeforeCreatingTheAccount() throws Exception {
+        saved(now.plusSeconds(600),0);
+        when(codes.createVerified(anyInt(),anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any()))
+            .thenReturn(user);
+        assertEquals(9, service.signup(valid()).userId());
+        var order = inOrder(codes);
+        order.verify(codes).useAttempt(7, PasswordResetService.MAX_ATTEMPTS);
+        order.verify(codes).createVerified(anyInt(),anyString(),anyString(),anyString(),anyString(),anyString(),anyString(),any());
     }
     @Test void simultaneousConsumptionCannotCreateSecondAccount() throws Exception {
         saved(now.plusSeconds(600),0);

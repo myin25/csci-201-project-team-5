@@ -22,6 +22,7 @@ public class SignupDAO extends PasswordResetDAO {
     /** Atomically consumes a still-valid code and creates a verified user.
      * A failed insert rolls back consumption, so a corrected signup can retry.
      * The conditional update permits only one completion even with simultaneous requests.
+     * The guess was already counted by useAttempt, so the 5th guess itself has attempts = 5.
      */
     public User createVerified(int verificationId, String email, String tokenHash,
             String username, String passwordHash, String firstName, String lastName,
@@ -30,7 +31,7 @@ public class SignupDAO extends PasswordResetDAO {
             int consumed = update(conn,
                 "UPDATE EmailVerifications SET used_at = ? WHERE verification_id = ? "
                 + "AND email = ? AND type = 'SIGNUP' AND token_hash = ? "
-                + "AND used_at IS NULL AND attempts < 5 AND expires_at > ?",
+                + "AND used_at IS NULL AND attempts <= 5 AND expires_at > ?",
                 now, verificationId, email, tokenHash, now);
             if (consumed != 1) return null;
             User user = new UserDAO().createVerified(conn, username, email, passwordHash,
@@ -39,12 +40,5 @@ public class SignupDAO extends PasswordResetDAO {
                 user.userId(), verificationId);
             return user;
         });
-    }
-
-    /** Do not count attempts against password-reset rows or already consumed codes. */
-    @Override
-    public void addAttempt(int id) throws SQLException {
-        update("UPDATE EmailVerifications SET attempts = attempts + 1 "
-            + "WHERE verification_id = ? AND type = 'SIGNUP' AND used_at IS NULL AND attempts < 5", id);
     }
 }
