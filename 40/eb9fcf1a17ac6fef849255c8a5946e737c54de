@@ -1,0 +1,23 @@
+src/main/java/edu/usc/team5/dao/SignupDAO.java
+  s_20294624758283::t_6015739b3fe776 25,34
+src/main/java/edu/usc/team5/service/SignupService.java
+  s_20294624758283::t_8ba35b7173a70b 80-83
+src/test/java/edu/usc/team5/service/SignupServiceTest.java
+  s_20294624758283::t_46e46bd8a911db 32,111,117,125-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "40eb9fcf1a17ac6fef849255c8a5946e737c54de",
+  "prompts": {},
+  "sessions": {
+    "s_20294624758283": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2913377f-b803-4b31-aac5-f36dd07859fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Melody Yin <yinmelody8@gmail.com>"
+    }
+  }
+}
