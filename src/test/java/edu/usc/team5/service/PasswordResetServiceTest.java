@@ -12,7 +12,9 @@ import org.mindrot.jbcrypt.BCrypt;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -144,6 +146,33 @@ class PasswordResetServiceTest {
         }
         service.confirmReset("tommy@usc.edu", code, "NewPassword2", "NewPassword2");
         assertTrue(passwordIs("NewPassword2"));
+    }
+
+    @Test
+    void manyGuessesSentAtOnceStillOnlyGetFiveChecks() throws Exception {
+        service.requestReset("tommy@usc.edu");
+        String wrong = wrongCode();
+        int guessers = 200;
+        CountDownLatch start = new CountDownLatch(1);
+        List<Thread> threads = new ArrayList<>();
+        for (int i = 0; i < guessers; i++) {
+            Thread t = new Thread(() -> {
+                try {
+                    start.await();
+                    service.confirmReset("tommy@usc.edu", wrong, "NewPassword2", "NewPassword2");
+                } catch (Exception expected) {
+                    // every guess is wrong, so every call fails
+                }
+            });
+            threads.add(t);
+            t.start();
+        }
+        start.countDown(); // release all 200 guesses at the same moment
+        for (Thread t : threads) {
+            t.join();
+        }
+        assertEquals(PasswordResetService.MAX_ATTEMPTS, codes.attemptsGranted);
+        assertTrue(passwordIs("OldPassword1"));
     }
 
     @Test
