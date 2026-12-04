@@ -109,9 +109,24 @@ public final class Db {
         } else if (url.startsWith("jdbc:postgresql:")) {
             config.setDriverClassName("org.postgresql.Driver");
         }
-        config.setMaximumPoolSize(10);
+        // Supabase's Session pooler allows only 15 connections in total, and Vercel can run
+        // several copies of the app at once, so production sets DB_POOL_SIZE low (e.g. 3).
+        // Idle connections are also closed after a minute so a quiet copy gives its back.
+        config.setMaximumPoolSize(poolSize(setting("DB_POOL_SIZE", "db.poolSize", file)));
+        config.setMinimumIdle(0);
+        config.setIdleTimeout(60_000);
         config.setPoolName("ticket-auction");
         return new HikariDataSource(config);
+    }
+
+    /** DB_POOL_SIZE if it is a positive number, otherwise 10. */
+    static int poolSize(String value) {
+        try {
+            int size = Integer.parseInt(value == null ? "" : value.trim());
+            return size > 0 ? size : 10;
+        } catch (NumberFormatException e) {
+            return 10;
+        }
     }
 
     private static String setting(String envName, String propertyName, Properties file) {
