@@ -1,0 +1,21 @@
+src/main/java/edu/usc/team5/util/Db.java
+  s_20294624758283::t_671aad8465cf2d 112-117,122-131
+src/test/java/edu/usc/team5/util/DbPoolSizeTest.java
+  s_20294624758283::t_1a40cc0b7edc2a 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d62babd7070e7c32700448d79abe85a9d54016e2",
+  "prompts": {},
+  "sessions": {
+    "s_20294624758283": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2913377f-b803-4b31-aac5-f36dd07859fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Melody Yin <yinmelody8@gmail.com>"
+    }
+  }
+}
