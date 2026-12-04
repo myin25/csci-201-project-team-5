@@ -9,7 +9,9 @@ production, plain HTML/CSS/JS on the front end. The full design is in our Detail
 ```
 pom.xml                         Maven build and every library we use
 db/mysql/schema.sql             local database (MySQL 8)
+db/mysql/sample-data.sql        demo games, accounts, listings, and bids (local)
 db/postgres/schema.sql          production database (Supabase); keep in sync with the MySQL one
+db/postgres/sample-data.sql     the same demo data for Supabase
 Dockerfile.vercel               production container for Vercel
 src/main/java/edu/usc/team5/
   model/      plain objects for database rows (User, Listing, Bid, ...) and enums
@@ -35,13 +37,42 @@ You need JDK 21, MySQL 8, Eclipse IDE for Enterprise Java and Web Developers, an
    red, right-click the project > Maven > Update Project.
 3. **Create the database:** open `db/mysql/schema.sql` in MySQL Workbench and run it (lightning
    bolt). It creates the `ticket_auction` database with all 11 tables. Re-running it wipes and
-   recreates everything.
+   recreates everything. Then run `db/mysql/sample-data.sql` the same way to load the demo data
+   (see [Demo data](#demo-data)).
 4. **Point the app at your database:** copy `src/main/resources/db.properties.example` to
    `db.properties` in the same folder and put in your MySQL password. `db.properties` is
    gitignored, so it stays on your machine.
 5. **Run it:** right-click the project > Run As > Run on Server > pick your Tomcat. Then open
    <http://localhost:8080/ticket-auction/api/health>. You should see
    `{"status":"ok","database":"MySQL"}`. If you see `"status":"down"`, re-check step 4.
+
+## Demo data
+
+`sample-data.sql` empties every table and loads a small, consistent demo. Dates are relative to
+when you run it: games are 10–31 days out, and the active auctions end between 30 minutes and
+5 days from then. Re-run it whenever the demo auctions have ended.
+
+Every demo account's password is `Trojans2026!`
+
+| Username | Role | Use it to test |
+|---|---|---|
+| `admin` | ADMIN | Cancelling listings, adding games |
+| `tommy` | USER | Selling: owns most listings, already sold one, had one expire |
+| `hecuba` | USER | Bidding: currently winning listing 1, sells listing 3 |
+| `traveler` | USER | Bidding: was outbid on listing 1, won listing 6 earlier, has an unread notification |
+| `newstudent` | USER | Not verified, so bidding and selling must be refused |
+
+| Listing | State | Why it's there |
+|---|---|---|
+| 1 | Active, ends in 2 hours | Has bid history (hecuba leads at $55, traveler was outbid) |
+| 2 | Active, ends in 30 minutes, no bids | Watch the closing thread mark it EXPIRED |
+| 3–5 | Active, end in 6 hours to 5 days | Countdown and "time remaining" filter |
+| 6 | Sold to traveler for $70 | Transaction, transferred tickets, My Account history |
+| 7 | Expired with no bids | Tickets returned to the seller |
+
+The games include one that was already played, which the calendar and search should hide.
+For the two-browser bidding test, log in as `hecuba` in one browser and `traveler` in another
+(or a private window) and bid on listing 1.
 
 ## The live auction (bidding lifecycle)
 
@@ -118,7 +149,9 @@ One person sets this up once, then shares the connection details privately (neve
 2. In the project, open **SQL Editor** > New query, paste all of `db/postgres/schema.sql`, and
    click **Run**. **Table Editor** should now list 11 tables. The script also turns on Row Level
    Security, which blocks Supabase's public REST API from touching our tables. Our Java backend
-   connects with the database password, so it isn't affected.
+   connects with the database password, so it isn't affected. To load the demo data, run
+   `db/postgres/sample-data.sql` the same way. The demo password is public in this repo, so
+   after deploying, log in as `admin` and change its password.
 3. Click **Connect** at the top of the project and copy the **Session pooler** connection details.
    Don't use the Direct connection, which Vercel may not be able to reach. Don't use the
    Transaction pooler either, because it breaks Java prepared statements. Turn them into these
