@@ -210,6 +210,24 @@ public class NotificationService implements AuctionNotifier {
         return dao.markAllRead(userId);
     }
 
+    // ---------------------------------------------------------------- listing removed by an admin
+
+    /**
+     * Tells a seller or bidder that an admin removed a listing. Runs inside the removal's
+     * transaction, like the auction notices below, so nobody is told about a removal that
+     * then rolled back.
+     */
+    public void listingRemoved(Connection conn, int userId, int listingId, boolean isSeller)
+            throws SQLException {
+        String message;
+        if (isSeller) {
+            message = "An admin removed your listing. The tickets are back in your account.";
+        } else {
+            message = "An admin removed a listing you bid on. No money was taken.";
+        }
+        sendInTransaction(conn, userId, NotificationType.LISTING_REMOVED, listingId, message);
+    }
+
     // ---------------------------------------------------------------- AuctionNotifier
     // Same wording and types as DbAuctionNotifier, which this replaces. The difference is that
     // these rows also record the listing and get delivered to the bell or by email.

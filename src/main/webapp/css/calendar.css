@@ -45,6 +45,8 @@ body {
 .topbar a { color: #fff; text-decoration: none; }
 .topbar a:hover { text-decoration: underline; }
 .brand { font-weight: 700; color: var(--gold); }
+.topbar .brand { color: var(--gold); }
+.toplinks { display: flex; gap: 1.25rem; }
 
 /* ---------------------------------------------------------------- month bar */
 

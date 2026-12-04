@@ -82,6 +82,8 @@ public class AuctionServlet extends BaseApiServlet {
                 body.put("queueLength", seat.queueLength());
                 body.put("isSeller", listing.getSellerId() == userId);
                 body.put("isHighestBidder", userId.equals(listing.getHighestBidderId()));
+                // Admins get a "Remove listing" button on the auction page
+                body.put("isAdmin", "ADMIN".equals(currentRole(req)));
             }
             writeJson(res, body);
         } catch (SQLException e) {

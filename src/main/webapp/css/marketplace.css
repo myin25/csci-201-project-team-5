@@ -1,0 +1,109 @@
+/*
+ * The marketplace page (marketplace.html), following page 5 of the GUI design.
+ * The nav bar, buttons, cards and footer come from css/home.css; this file adds the
+ * filter sidebar and the listing cards.
+ */
+
+.market {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 1.75rem;
+  align-items: start;
+  margin-top: 1.75rem;
+}
+
+/* ---------------------------------------------------------------- filter sidebar */
+
+.filters { display: grid; gap: 0.4rem; }
+.filters h2 { margin-bottom: 0.75rem; }
+.filters label { font-weight: 700; font-size: 0.95rem; margin-top: 0.6rem; }
+
+.filters select,
+.filters input,
+.search-row input {
+  width: 100%;
+  font: inherit;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+}
+
+.filters select:focus,
+.filters input:focus,
+.search-row input:focus { outline: 2px solid var(--cardinal); outline-offset: 1px; }
+
+.money { position: relative; }
+.money span { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.money input { padding-left: 1.6rem; }
+
+.filters .btn-block { margin-top: 1.25rem; }
+
+.link-button {
+  border: none;
+  background: none;
+  padding: 0.4rem 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--cardinal);
+  cursor: pointer;
+  text-align: left;
+}
+.link-button:hover { text-decoration: underline; }
+
+/* ---------------------------------------------------------------- search + results */
+
+.search-label { display: block; font-weight: 700; margin-bottom: 0.4rem; }
+.search-row { display: flex; align-items: center; gap: 1.25rem; }
+.search-row input { flex: 1; }
+.sort { white-space: nowrap; }
+
+.results-head { display: flex; justify-content: space-between; align-items: baseline; margin: 1.5rem 0 0.75rem; }
+.results-head h2 { font-size: 1.15rem; }
+.live-note { color: #1f7a4d; font-size: 0.9rem; }
+
+.status { margin: 0 0 0.75rem; }
+.status:empty { display: none; }
+.status.error { color: #b3261e; font-weight: 600; }
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 1.25rem;
+}
+
+.listing {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.listing-head { background: #f8eaea; padding: 1rem 1.25rem; }
+.listing-head h3 { margin: 0; color: var(--cardinal); font-size: 1.4rem; }
+
+.listing-body { padding: 1rem 1.25rem 1.25rem; display: flex; flex-direction: column; flex: 1; }
+.game-line { color: var(--muted); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+.seats { font-weight: 800; font-size: 1.1rem; margin-top: 0.5rem; }
+.small { font-size: 0.88rem; }
+
+.bid-row { display: flex; justify-content: space-between; align-items: flex-end; margin: 1rem 0; flex: 1; }
+.bid-label { display: block; color: var(--muted); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.04em; }
+.bid-price { font-size: 1.8rem; font-weight: 800; line-height: 1.1; }
+.bid-clock { font-size: 1.35rem; font-weight: 800; color: var(--cardinal); font-variant-numeric: tabular-nums; }
+.bid-clock.ended { color: var(--muted); }
+
+.guest-note { margin-top: 1.5rem; }
+.guest-note h2 { font-size: 1.2rem; margin-bottom: 0.5rem; }
+.guest-note p + p { margin-top: 0.75rem; }
+
+/* ---------------------------------------------------------------- phones */
+
+@media (max-width: 860px) {
+  .market { grid-template-columns: 1fr; }
+  .search-row { flex-direction: column; align-items: stretch; gap: 0.5rem; }
+  .results-head { flex-direction: column; gap: 0.25rem; }
+}
