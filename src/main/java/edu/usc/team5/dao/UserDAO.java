@@ -23,6 +23,11 @@ public class UserDAO extends BaseDAO<User> {
         super("Users", "user_id");
     }
 
+    public boolean isVerified(Connection conn, int userId) throws SQLException {
+        return queryLong(conn, "SELECT COUNT(*) FROM Users WHERE user_id = ? AND is_verified = TRUE",
+            userId) == 1;
+    }
+
     @Override
     protected User mapRow(ResultSet rs) throws SQLException {
         return new User(

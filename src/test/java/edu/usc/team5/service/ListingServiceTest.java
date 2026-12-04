@@ -4,6 +4,8 @@ import edu.usc.team5.dao.DatabaseManager;
 import edu.usc.team5.model.Game;
 import edu.usc.team5.model.Listing;
 import edu.usc.team5.model.ListingStatus;
+import edu.usc.team5.model.User;
+import edu.usc.team5.servlet.ApiException;
 import edu.usc.team5.service.ListingService.NewListing;
 import edu.usc.team5.service.ListingService.InvalidListingException;
 import edu.usc.team5.util.Clock;
@@ -47,6 +49,9 @@ class ListingServiceTest {
         Clock.setFixed(NOW);
         db = mock(DatabaseManager.class);
         service = new ListingService(db);
+        when(db.getUserById(SELLER_ID)).thenReturn(Optional.of(new User(SELLER_ID, "seller",
+            "seller@usc.edu", null, "Test", "Seller", null, true, User.Role.USER,
+            BigDecimal.ZERO, null, NOW)));
 
         // An existing game with kickoff 24 hours from the fixed time.
         Game game = new Game(
@@ -65,6 +70,18 @@ class ListingServiceTest {
     @AfterEach
     void resetClock() {
         Clock.reset();
+    }
+
+    @Test
+    void unverifiedSellerCannotCreateListing() throws Exception {
+        when(db.getUserById(SELLER_ID)).thenReturn(Optional.of(new User(SELLER_ID, "seller",
+            "seller@usc.edu", null, "Test", "Seller", null, false, User.Role.USER,
+            BigDecimal.ZERO, null, NOW)));
+
+        ApiException error = assertThrows(ApiException.class,
+            () -> service.createListing(SELLER_ID, new NewListing()));
+        assertEquals(403, error.getStatus());
+        verify(db, never()).createListing(any());
     }
 
     /**

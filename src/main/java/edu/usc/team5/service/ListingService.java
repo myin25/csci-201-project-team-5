@@ -6,6 +6,8 @@ import edu.usc.team5.dao.DatabaseManager;
 import edu.usc.team5.model.Listing;
 import edu.usc.team5.model.ListingStatus;
 import edu.usc.team5.util.Clock;
+import edu.usc.team5.model.User;
+import edu.usc.team5.servlet.ApiException;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
@@ -70,6 +72,10 @@ public class ListingService {
      */
     public int createListing(int sellerId, NewListing input)
             throws InvalidListingException, SQLException {
+
+        if (db.getUserById(sellerId).filter(User::verified).isEmpty()) {
+            throw new ApiException(403, "Verify your USC email before selling");
+        }
 
         if (input == null) {
             throw new InvalidListingException(

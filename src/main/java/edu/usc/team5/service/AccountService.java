@@ -36,6 +36,7 @@ public class AccountService {
         profile.put("userId", user.userId());
         profile.put("username", user.username());
         profile.put("email", user.email());
+        profile.put("verified", user.verified());
         profile.put("firstName", user.firstName());
         profile.put("lastName", user.lastName());
         profile.put("role", user.role().name());

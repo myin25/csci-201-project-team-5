@@ -28,6 +28,8 @@ public enum BidRejection {
     /** A seller bidding on their own tickets. */
     OWN_LISTING(403, "You cannot bid on your own listing"),
 
+    UNVERIFIED(403, "Verify your USC email before bidding"),
+
     /** Not a number, negative, zero, over the price cap, or more than two decimal places. */
     INVALID_AMOUNT(400, "Enter a bid amount like 55.50"),
 

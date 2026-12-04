@@ -200,4 +200,14 @@ class AuctionRoomServiceTest {
 
         verify(participants).findIdle(NOW.minus(AuctionRoomService.IDLE_TIMEOUT), 200);
     }
+
+    @Test
+    void aFreshHeartbeatPreventsTheSweeperFromGivingTheSeatAway() throws SQLException {
+        Instant cutoff = NOW.minus(AuctionRoomService.IDLE_TIMEOUT);
+        when(participants.removeIfIdle(conn, LISTING, USER, cutoff)).thenReturn(0);
+
+        assertTrue(rooms.expireSeatLocked(conn, LISTING, USER, cutoff).isEmpty());
+        verify(participants, never()).remove(any(), anyInt(), anyInt());
+        verify(notifier, never()).queueAdmitted(any(), anyInt(), anyInt());
+    }
 }

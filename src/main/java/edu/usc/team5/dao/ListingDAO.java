@@ -102,6 +102,15 @@ public class ListingDAO extends BaseDAO<Listing> {
             userId, gameId) > 0;
     }
 
+    public Instant gameKickoff(Connection conn, int gameId) throws SQLException {
+        List<Instant> rows = query(conn, "SELECT game_date FROM Games WHERE game_id = ?",
+            rs -> getInstant(rs, "game_date"), gameId);
+        if (rows.isEmpty()) {
+            throw new SQLException("Missing game " + gameId);
+        }
+        return rows.getFirst();
+    }
+
     /**
      * Moves a listing out of ACTIVE. Returns 0 if it had already left, which is how callers
      * detect that another thread closed it first.

@@ -4,6 +4,7 @@ import edu.usc.team5.dao.BalanceDAO;
 import edu.usc.team5.dao.BidDAO;
 import edu.usc.team5.dao.ListingDAO;
 import edu.usc.team5.dao.TicketDAO;
+import edu.usc.team5.dao.UserDAO;
 import edu.usc.team5.model.AuctionSeat;
 import edu.usc.team5.model.Bid;
 import edu.usc.team5.model.BidRejection;
@@ -67,6 +68,7 @@ class BidServiceTest {
     private AuctionNotifier notifier;
     private Connection conn;
     private BidService service;
+    private UserDAO users;
 
     @BeforeEach
     void setUp() throws SQLException {
@@ -79,7 +81,8 @@ class BidServiceTest {
         rooms = mock(AuctionRoomService.class);
         notifier = mock(AuctionNotifier.class);
         conn = mock(Connection.class);
-        service = new BidService(listings, bids, balances, tickets, rooms, notifier);
+        users = mock(UserDAO.class);
+        service = new BidService(listings, bids, balances, tickets, rooms, notifier, users);
 
         // The happy path by default. Each test changes only the one thing it is about, so the
         // reason a bid was refused is never in doubt.
@@ -88,6 +91,8 @@ class BidServiceTest {
         when(balances.findForUpdate(any(Connection.class), anyInt()))
             .thenReturn(Optional.of(new BigDecimal("500.00")));
         when(balances.heldForWinningBids(any(), anyInt())).thenReturn(BigDecimal.ZERO);
+        when(users.isVerified(conn, BIDDER)).thenReturn(true);
+        when(listings.gameKickoff(conn, GAME)).thenReturn(NOW.plus(Duration.ofDays(1)));
         when(listings.applyBid(any(), anyInt(), anyInt(), any(), any())).thenReturn(1);
         when(bids.save(any(), any())).thenReturn(99L);
     }
@@ -166,6 +171,37 @@ class BidServiceTest {
         assertTrue(result.endTimeExtended());
         assertEquals(NOW.plus(BidService.ANTI_SNIPE_WINDOW), result.endTime(),
             "a full window from now, so everyone has time to answer");
+    }
+
+    @Test
+    void lateBidCannotExtendPastKickoff() throws SQLException {
+        Instant kickoff = NOW.plusSeconds(90);
+        when(listings.gameKickoff(conn, GAME)).thenReturn(kickoff);
+        when(listings.findForUpdate(conn, LISTING)).thenReturn(Optional.of(
+            listing("80.00", 9, NOW.plusSeconds(40), ListingStatus.ACTIVE)));
+
+        BidResult result = bid("85.00");
+        assertTrue(result.accepted());
+        assertEquals(kickoff, result.endTime());
+    }
+
+    @Test
+    void bidAtKickoffIsRefusedEvenWhenAnOldAuctionHasALaterEndTime() throws SQLException {
+        auctionAtEighty();
+        when(listings.gameKickoff(conn, GAME)).thenReturn(NOW);
+
+        assertSame(BidRejection.AUCTION_ENDED, bid("85.00").rejection());
+        verify(bids, never()).save(any(), any());
+    }
+
+    @Test
+    void unverifiedAccountCannotBidOrClaimASeatByBidding() throws SQLException {
+        auctionAtEighty();
+        when(users.isVerified(conn, BIDDER)).thenReturn(false);
+
+        assertSame(BidRejection.UNVERIFIED, bid("85.00").rejection());
+        verify(rooms, never()).joinLocked(any(), anyInt(), anyInt());
+        verify(bids, never()).save(any(), any());
     }
 
     @Test

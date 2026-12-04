@@ -1,5 +1,7 @@
 package edu.usc.team5.service;
 
+import edu.usc.team5.dao.AuctionParticipantDAO;
+import edu.usc.team5.dao.AuctionQueueDAO;
 import edu.usc.team5.dao.ListingDAO;
 import edu.usc.team5.model.BidRejection;
 import edu.usc.team5.model.BidResult;
@@ -31,6 +33,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -256,6 +259,40 @@ class BidConcurrencyIntegrationTest {
             } finally {
                 cleanUp(fixture);
             }
+        }
+    }
+
+    @Test
+    void otherTabHeartbeatsKeepTheSeatAndQueuePositionUntilTheyStop() throws Exception {
+        Fixture fixture = createFixture(Duration.ofHours(1));
+        int seated = fixture.bidderIds.get(0);
+        int waiting = fixture.bidderIds.get(1);
+        Instant now = Clock.now();
+        AuctionRoomService rooms = new AuctionRoomService();
+        try {
+            Db.inTransaction(conn -> {
+                listingDao.findForUpdate(conn, fixture.listingId);
+                new AuctionParticipantDAO().add(conn, fixture.listingId, seated, now);
+                new AuctionQueueDAO().enqueue(conn, fixture.listingId, waiting, now);
+                return null;
+            });
+
+            Clock.setFixed(now.plusSeconds(45));
+            rooms.heartbeat(fixture.listingId, seated);
+            rooms.heartbeat(fixture.listingId, waiting);
+            Clock.setFixed(now.plusSeconds(65));
+            rooms.sweepIdleSeats();
+
+            assertTrue(rooms.seatFor(fixture.listingId, seated).admitted());
+            assertEquals(1, rooms.seatFor(fixture.listingId, waiting).position());
+
+            Clock.setFixed(now.plusSeconds(110));
+            rooms.sweepIdleSeats();
+            assertFalse(rooms.seatFor(fixture.listingId, seated).admitted());
+            assertEquals(0, rooms.seatFor(fixture.listingId, waiting).position());
+        } finally {
+            Clock.reset();
+            cleanUp(fixture);
         }
     }
 

@@ -1,5 +1,8 @@
 package edu.usc.team5.servlet;
 
+import edu.usc.team5.dao.UserDAO;
+import edu.usc.team5.model.User;
+
 import edu.usc.team5.dao.BidDAO;
 import edu.usc.team5.dao.ListingDAO;
 import edu.usc.team5.model.AuctionSeat;
@@ -44,6 +47,7 @@ public class AuctionServlet extends BaseApiServlet {
     private final ListingDAO listings = new ListingDAO();
     private final BidDAO bids = new BidDAO();
     private final AuctionRoomService rooms = new AuctionRoomService();
+    private final UserDAO users = new UserDAO();
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse res)
@@ -81,6 +85,7 @@ public class AuctionServlet extends BaseApiServlet {
                 body.put("queuePosition", seat.position());
                 body.put("queueLength", seat.queueLength());
                 body.put("isSeller", listing.getSellerId() == userId);
+                body.put("verified", users.findById(userId).filter(User::verified).isPresent());
                 body.put("isHighestBidder", userId.equals(listing.getHighestBidderId()));
             }
             writeJson(res, body);

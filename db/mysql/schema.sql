@@ -136,6 +136,7 @@ CREATE TABLE AuctionQueue (
   user_id    INT      NOT NULL,
   position   INT      NOT NULL,
   joined_at  DATETIME NOT NULL,
+  last_active_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   status     ENUM('WAITING','ADMITTED','LEFT') NOT NULL,
   UNIQUE KEY uq_queue_listing_user (listing_id, user_id),
   CONSTRAINT fk_queue_listing FOREIGN KEY (listing_id) REFERENCES Listings(listing_id),

@@ -77,6 +77,7 @@ class ListingServiceIntegrationTest {
             "Test",
             "Seller"
         );
+        db.verifyUser(sellerId);
 
         // The game starts tomorrow, leaving enough time for a valid auction.
         Instant now = Instant.now();

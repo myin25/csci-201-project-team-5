@@ -4,6 +4,7 @@ import edu.usc.team5.dao.BalanceDAO;
 import edu.usc.team5.dao.BidDAO;
 import edu.usc.team5.dao.ListingDAO;
 import edu.usc.team5.dao.TicketDAO;
+import edu.usc.team5.dao.UserDAO;
 import edu.usc.team5.model.AuctionSeat;
 import edu.usc.team5.model.Bid;
 import edu.usc.team5.model.BidRejection;
@@ -62,20 +63,22 @@ public class BidService {
     private final TicketDAO tickets;
     private final AuctionRoomService rooms;
     private final AuctionNotifier notifier;
+    private final UserDAO users;
 
     public BidService() {
         this(new ListingDAO(), new BidDAO(), new BalanceDAO(), new TicketDAO(),
-            new AuctionRoomService(), NotificationService.getInstance());
+            new AuctionRoomService(), NotificationService.getInstance(), new UserDAO());
     }
 
     public BidService(ListingDAO listings, BidDAO bids, BalanceDAO balances, TicketDAO tickets,
-                      AuctionRoomService rooms, AuctionNotifier notifier) {
+                      AuctionRoomService rooms, AuctionNotifier notifier, UserDAO users) {
         this.listings = listings;
         this.bids = bids;
         this.balances = balances;
         this.tickets = tickets;
         this.rooms = rooms;
         this.notifier = notifier;
+        this.users = users;
     }
 
     /**
@@ -122,11 +125,10 @@ public class BidService {
             return BidResult.rejected(BidRejection.AUCTION_CLOSED);
         }
 
-        Instant now = Clock.now();
         // The row says ACTIVE but the clock has run out: the closer job has not caught up yet.
         // Rejecting here is what stops a bid landing on an auction that is over in every
         // meaningful sense.
-        if (!now.isBefore(listing.getEndTime())) {
+        if (!Clock.now().isBefore(listing.getEndTime())) {
             return BidResult.rejected(BidRejection.AUCTION_ENDED);
         }
 
@@ -143,6 +145,13 @@ public class BidService {
         Optional<BigDecimal> balance = balances.findForUpdate(conn, bidderId);
         if (balance.isEmpty()) {
             return BidResult.rejected(BidRejection.INSUFFICIENT_BALANCE);
+        }
+        if (!users.isVerified(conn, bidderId)) {
+            return BidResult.rejected(BidRejection.UNVERIFIED);
+        }
+        Instant kickoff = listings.gameKickoff(conn, listing.getGameId());
+        if (!Clock.now().isBefore(kickoff)) {
+            return BidResult.rejected(BidRejection.AUCTION_ENDED);
         }
         if (tickets.countOwnedForGame(conn, bidderId, listing.getGameId()) > 0) {
             return BidResult.rejected(BidRejection.ALREADY_HAS_TICKET);
@@ -171,8 +180,15 @@ public class BidService {
             return BidResult.rejected(BidRejection.INSUFFICIENT_BALANCE);
         }
 
+        Instant now = Clock.now();
+        if (!now.isBefore(kickoff) || !now.isBefore(listing.getEndTime())) {
+            return BidResult.rejected(BidRejection.AUCTION_ENDED);
+        }
         Instant newEndTime = extendedEndTime(listing.getEndTime(), now);
-        boolean extended = !newEndTime.equals(listing.getEndTime());
+        if (newEndTime.isAfter(kickoff)) {
+            newEndTime = kickoff;
+        }
+        boolean extended = newEndTime.isAfter(listing.getEndTime());
 
         int applied = listings.applyBid(conn, listingId, bidderId, amount, newEndTime);
         if (applied == 0) {

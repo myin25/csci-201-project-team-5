@@ -138,17 +138,14 @@ public class AuctionSocket {
     @OnClose
     public void onClose(Session session) {
         LIVE.leave(listingId, session);
-        releaseSeat();
         LIVE.broadcast(listingId, AuctionEvent.watchers(listingId, LIVE.watcherCount(listingId)));
     }
 
     @OnError
     public void onError(Session session, Throwable error) {
-        // A dropped connection arrives here rather than at onClose, so the seat has to be
-        // released in both places.
+        // The account keeps its seat if another tab is still sending heartbeats.
         LOG.log(Level.FINE, "Auction socket error on listing " + listingId, error);
         LIVE.leave(listingId, session);
-        releaseSeat();
     }
 
     // ---------------------------------------------------------------- actions
@@ -220,25 +217,6 @@ public class AuctionSocket {
         return AuctionEvent.state(listingId, l.getCurrentPrice(), l.getHighestBidderId(),
             l.getEndTime(), l.getSecondsLeft(), seat.admitted(), seat.position(),
             seat.queueLength(), LIVE.watcherCount(listingId));
-    }
-
-    /**
-     * Gives up this user's bidding seat and, if someone was queued behind them, tells that
-     * person they can bid now.
-     */
-    private void releaseSeat() {
-        if (userId == null) {
-            return;
-        }
-        try {
-            ROOMS.leave(listingId, userId).ifPresent(admission ->
-                LIVE.sendToUser(admission.listingId(), admission.userId(),
-                    AuctionEvent.queueUpdate(admission.listingId(), true, 0, 0,
-                        "A spot opened up. You can bid now.")));
-        } catch (SQLException e) {
-            // The idle sweeper frees the seat on its next pass, so the queue is not stuck.
-            LOG.log(Level.WARNING, "Could not release seat on listing " + listingId, e);
-        }
     }
 
     private long secondsLeft(BidResult result) {

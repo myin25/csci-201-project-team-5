@@ -3,6 +3,7 @@ package edu.usc.team5.service;
 import edu.usc.team5.dao.AuctionParticipantDAO;
 import edu.usc.team5.dao.AuctionQueueDAO;
 import edu.usc.team5.dao.ListingDAO;
+import edu.usc.team5.dao.UserDAO;
 import edu.usc.team5.model.AuctionQueueEntry;
 import edu.usc.team5.model.AuctionSeat;
 import edu.usc.team5.model.Listing;
@@ -63,6 +64,7 @@ public class AuctionRoomService {
     private final AuctionParticipantDAO participants;
     private final AuctionQueueDAO queue;
     private final AuctionNotifier notifier;
+    private final UserDAO users = new UserDAO();
 
     public AuctionRoomService() {
         this(new ListingDAO(), new AuctionParticipantDAO(), new AuctionQueueDAO(),
@@ -95,6 +97,9 @@ public class AuctionRoomService {
     public AuctionSeat join(int listingId, int userId) throws SQLException {
         return Db.inTransaction(conn -> {
             Listing listing = lockRunningAuction(conn, listingId);
+            if (listing.getSellerId() == userId || !users.isVerified(conn, userId)) {
+                return AuctionSeat.waiting(0, 0);
+            }
             return joinLocked(conn, listing.getListingId(), userId);
         });
     }
@@ -102,9 +107,8 @@ public class AuctionRoomService {
     /**
      * Gives up a seat, and lets the next person in line take it.
      *
-     * Called when a user closes the auction page, when their WebSocket drops, and by the idle
-     * sweeper. Doing nothing when they had no seat makes it safe to call twice, which matters
-     * because a browser that navigates away can fire both a leave request and a socket close.
+     * An explicit leave applies to the account. Closing a tab leaves the shared seat in place
+     * until heartbeats from all tabs stop.
      *
      * @return the user who moved up into the free seat, if there was one waiting
      */
@@ -133,7 +137,9 @@ public class AuctionRoomService {
 
     /** Records that a browser is still on the page, so the sweeper leaves its seat alone. */
     public void heartbeat(int listingId, int userId) throws SQLException {
-        participants.touch(listingId, userId, Clock.now());
+        Instant now = Clock.now();
+        queue.touchWaiting(listingId, userId, now);
+        participants.touch(listingId, userId, now);
     }
 
     /**
@@ -144,10 +150,19 @@ public class AuctionRoomService {
      */
     public List<Admission> sweepIdleSeats() throws SQLException {
         Instant cutoff = Clock.now().minus(IDLE_TIMEOUT);
+        for (int listingId : queue.findListingsWithIdleWaiters(cutoff, SWEEP_BATCH)) {
+            Db.inTransaction(conn -> {
+                listings.findForUpdate(conn, listingId);
+                return queue.expireWaiting(conn, listingId, cutoff);
+            });
+        }
         List<int[]> idle = participants.findIdle(cutoff, SWEEP_BATCH);
         List<Admission> admitted = new ArrayList<>();
         for (int[] pair : idle) {
-            leave(pair[0], pair[1]).ifPresent(admitted::add);
+            Db.inTransaction(conn -> {
+                listings.findForUpdate(conn, pair[0]);
+                return expireSeatLocked(conn, pair[0], pair[1], cutoff);
+            }).ifPresent(admitted::add);
         }
         return admitted;
     }
@@ -172,6 +187,7 @@ public class AuctionRoomService {
     AuctionSeat joinLocked(Connection conn, int listingId, int userId) throws SQLException {
         int queueLength = (int) queue.countWaiting(conn, listingId);
         if (participants.isParticipant(conn, listingId, userId)) {
+            participants.touch(conn, listingId, userId, Clock.now());
             return AuctionSeat.admitted(queueLength);
         }
 
@@ -201,6 +217,15 @@ public class AuctionRoomService {
         return admitNext(conn, listingId);
     }
 
+    Optional<Admission> expireSeatLocked(Connection conn, int listingId, int userId, Instant cutoff)
+            throws SQLException {
+        if (participants.removeIfIdle(conn, listingId, userId, cutoff) == 0) {
+            return Optional.empty();
+        }
+        queue.setStatus(conn, listingId, userId, QueueStatus.LEFT);
+        return admitNext(conn, listingId);
+    }
+
     /**
      * Moves the person at the front of the queue into a free seat. Does nothing if nobody is
      * waiting or if the auction is somehow full again.
@@ -209,6 +234,7 @@ public class AuctionRoomService {
         if (participants.count(conn, listingId) >= MAX_PARTICIPANTS) {
             return Optional.empty();
         }
+        queue.expireWaiting(conn, listingId, Clock.now().minus(IDLE_TIMEOUT));
         Optional<AuctionQueueEntry> next = queue.findNextWaiting(conn, listingId);
         if (next.isEmpty()) {
             return Optional.empty();

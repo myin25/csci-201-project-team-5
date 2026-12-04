@@ -56,6 +56,7 @@
     secondsLeft: 0,
     endedLocally: false,
     admitted: false,
+    bidBlockReason: null,
     minimumBid: null,
     // Distinct bidder ids seen on this page, plus the count the server reported at load, so
     // "N bidders" matches the server's COUNT(DISTINCT bidder_id).
@@ -97,11 +98,16 @@
       } else if (data.isSeller) {
         // The server rejects a seller bidding on their own listing. Saying so up front is
         // kinder than letting them type an amount and be refused.
-        lockBidding('This is your listing. Sellers cannot bid on their own tickets.');
+        state.bidBlockReason = 'This is your listing. Sellers cannot bid on their own tickets.';
+        lockBidding(state.bidBlockReason);
+      } else if (data.verified === false) {
+        state.bidBlockReason = 'Verify your USC email before bidding.';
+        lockBidding(state.bidBlockReason);
       } else if (typeof data.admitted === 'boolean') {
         setSeat(data.admitted, data.queuePosition, data.queueLength);
       } else {
-        lockBidding('Log in to place a bid.');
+        state.bidBlockReason = 'Log in to place a bid.';
+        lockBidding(state.bidBlockReason);
       }
 
       loadHistory();
@@ -188,6 +194,7 @@
   /** Tells the server this browser is still here, so the bidding seat is not swept. */
   function startHeartbeat() {
     stopHeartbeat();
+    if (state.bidBlockReason || state.endedLocally) { return; }
     state.heartbeatTimer = window.setInterval(function () {
       send({ action: 'heartbeat' });
     }, state.heartbeatSeconds * 1000);
@@ -252,6 +259,7 @@
 
   el.form.addEventListener('submit', function (event) {
     event.preventDefault();
+    if (state.endedLocally || !state.admitted) { return; }
     clearError();
 
     var text = el.amount.value.trim();
@@ -353,7 +361,7 @@
     if (amount === null || amount === undefined) { return; }
     el.price.textContent = '$' + amount;
     state.minimumBid = leaderId || isMine ? nextCent(amount) : Number(amount).toFixed(2);
-    el.hint.textContent = 'Next bid must be at least $' + state.minimumBid + '.';
+    el.hint.textContent = state.bidBlockReason || 'Next bid must be at least $' + state.minimumBid + '.';
     if (isMine) {
       el.leader.textContent = 'You are the highest bidder.';
     } else if (leaderId) {
@@ -370,8 +378,13 @@
   }
 
   function setSeat(admitted, position, queueLength) {
-    state.admitted = !!admitted;
     if (state.endedLocally) { return; }
+    if (state.bidBlockReason) {
+      el.queue.hidden = true;
+      lockBidding(state.bidBlockReason);
+      return;
+    }
+    state.admitted = !!admitted;
 
     if (state.admitted) {
       el.queue.hidden = true;
@@ -485,12 +498,8 @@
     el.error.textContent = '';
   }
 
-  // A browser closing the page should give its bidding seat up at once rather than waiting for
-  // the idle sweep, so the next person in the queue gets in sooner.
+  // Close this tab's socket. The account keeps its seat while another tab sends heartbeats.
   window.addEventListener('pagehide', function () {
     if (state.socket) { state.socket.close(); }
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon('api/auctions/' + listingId + '/leave');
-    }
   });
 })();

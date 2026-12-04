@@ -171,6 +171,10 @@ into `main`. Don't push straight to `main`.
 
 ## Production database (Supabase)
 
+For an existing database, apply the queue heartbeat migration before deploying the auction
+seat changes. Use [PostgreSQL](db/postgres/migrations/auction-queue-activity.sql) on Supabase
+or [MySQL](db/mysql/migrations/auction-queue-activity.sql) locally. Fresh schemas already include it.
+
 One person sets this up once, then shares the connection details privately (never in the repo).
 
 1. Sign in at <https://supabase.com> and create a new project. Pick the US West region and save
