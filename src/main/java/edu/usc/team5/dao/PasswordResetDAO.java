@@ -68,16 +68,25 @@ public class PasswordResetDAO extends BaseDAO<PasswordResetDAO.ResetCode> {
             email, TYPE);
     }
 
-    /** Counts one wrong guess against a code. */
-    public void addAttempt(int verificationId) throws SQLException {
+    /**
+     * Uses up one guess on a code, before the code is checked. Returns false if the code has no
+     * guesses left (or was already used), in which case the guess must be refused.
+     *
+     * The check and the count happen in one UPDATE, so the database does them one request at a
+     * time. If hundreds of guesses arrive at once, only the first {@code maxAttempts} get through;
+     * reading the count first and adding to it afterwards would let them all through.
+     */
+    public boolean useAttempt(int verificationId, int maxAttempts) throws SQLException {
         try (Connection conn = getConnection()) {
-            addAttempt(conn, verificationId);
+            return useAttempt(conn, verificationId, maxAttempts);
         }
     }
 
-    public void addAttempt(Connection conn, int verificationId) throws SQLException {
-        update(conn, "UPDATE EmailVerifications SET attempts = attempts + 1 WHERE verification_id = ?",
-            verificationId);
+    public boolean useAttempt(Connection conn, int verificationId, int maxAttempts) throws SQLException {
+        return update(conn,
+            "UPDATE EmailVerifications SET attempts = attempts + 1 "
+            + "WHERE verification_id = ? AND attempts < ? AND used_at IS NULL",
+            verificationId, maxAttempts) == 1;
     }
 
     /** Retires a code so it can never be used again (after success, expiry, or too many guesses). */

@@ -296,6 +296,8 @@ public final class Fakes {
     public static class FakePasswordResetDAO extends PasswordResetDAO {
         private final List<ResetCode> unused = new ArrayList<>();
         private int nextId = 1;
+        /** How many guesses were let through to be checked. */
+        public int attemptsGranted;
 
         @Override
         public void replaceCode(String email, int userId, String tokenHash, Instant expiresAt) {
@@ -304,7 +306,7 @@ public final class Fakes {
         }
 
         @Override
-        public Optional<ResetCode> findUnused(String email) {
+        public synchronized Optional<ResetCode> findUnused(String email) {
             for (ResetCode code : unused) {
                 if (code.email().equals(email)) {
                     return Optional.of(code);
@@ -313,19 +315,23 @@ public final class Fakes {
             return Optional.empty();
         }
 
+        /** Same rule as the real UPDATE: one at a time, and only while guesses are left. */
         @Override
-        public void addAttempt(int verificationId) {
+        public synchronized boolean useAttempt(int verificationId, int maxAttempts) {
             for (int i = 0; i < unused.size(); i++) {
                 ResetCode c = unused.get(i);
-                if (c.verificationId() == verificationId) {
+                if (c.verificationId() == verificationId && c.attempts() < maxAttempts) {
                     unused.set(i, new ResetCode(c.verificationId(), c.email(), c.tokenHash(),
                         c.attempts() + 1, c.expiresAt()));
+                    attemptsGranted++;
+                    return true;
                 }
             }
+            return false;
         }
 
         @Override
-        public void markUsed(int verificationId, Instant when) {
+        public synchronized void markUsed(int verificationId, Instant when) {
             unused.removeIf(c -> c.verificationId() == verificationId);
         }
     }

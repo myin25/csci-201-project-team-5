@@ -25,7 +25,8 @@ import java.util.Optional;
  * Safety rules:
  * <ul>
  *   <li>the code is stored only as a SHA-256 hash, lasts 10 minutes and works once</li>
- *   <li>5 wrong guesses cancel the code, so it cannot be found by trying all 1,000,000 values</li>
+ *   <li>each code gets 5 guesses, counted before the guess is checked and in one database
+ *       step, so it cannot be found by trying all 1,000,000 values, even all at once</li>
  *   <li>the answer is the same whether or not the email has an account, so this cannot be used
  *       to find out who is registered</li>
  * </ul>
@@ -100,7 +101,13 @@ public class PasswordResetService {
         ResetCode saved = resetDao.findUnused(key(user.email())).orElseThrow(() -> new ApiException(400, INVALID));
 
         Instant now = Clock.now();
-        if (!now.isBefore(saved.expiresAt()) || saved.attempts() >= MAX_ATTEMPTS) {
+        if (!now.isBefore(saved.expiresAt())) {
+            resetDao.markUsed(saved.verificationId(), now);
+            throw new ApiException(400, INVALID);
+        }
+        // Use up a guess before checking the code, in one database step, so a burst of guesses
+        // sent at the same moment cannot all slip past the limit.
+        if (!resetDao.useAttempt(saved.verificationId(), MAX_ATTEMPTS)) {
             resetDao.markUsed(saved.verificationId(), now);
             throw new ApiException(400, INVALID);
         }
@@ -108,7 +115,6 @@ public class PasswordResetService {
             hash(code.trim()).getBytes(StandardCharsets.UTF_8),
             saved.tokenHash().getBytes(StandardCharsets.UTF_8));
         if (!matches) {
-            resetDao.addAttempt(saved.verificationId());
             throw new ApiException(400, INVALID);
         }
         userDao.updatePasswordHash(user.userId(), BCrypt.hashpw(newPassword, BCrypt.gensalt()));

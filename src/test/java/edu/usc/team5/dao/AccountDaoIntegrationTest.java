@@ -309,8 +309,9 @@ class AccountDaoIntegrationTest {
             assertEquals(expires, code.expiresAt());
             assertEquals(0, code.attempts());
 
-            resets.addAttempt(c, code.verificationId());
-            resets.addAttempt(c, code.verificationId());
+            assertTrue(resets.useAttempt(c, code.verificationId(), 2));
+            assertTrue(resets.useAttempt(c, code.verificationId(), 2));
+            assertFalse(resets.useAttempt(c, code.verificationId(), 2)); // no guesses left
             assertEquals(2, resets.findUnused(c, email).orElseThrow().attempts());
 
             resets.markUsed(c, code.verificationId(), NOW);
