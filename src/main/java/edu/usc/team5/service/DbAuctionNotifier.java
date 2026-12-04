@@ -59,7 +59,7 @@ public class DbAuctionNotifier implements AuctionNotifier {
     @Override
     public void expired(Connection conn, int sellerId, int listingId) throws SQLException {
         save(conn, sellerId, NotificationType.EXPIRED,
-            "Your listing ended with no bids. The tickets are back in your account.");
+            "Your listing ended without a sale. The tickets are back in your account.");
     }
 
     @Override
@@ -68,6 +68,12 @@ public class DbAuctionNotifier implements AuctionNotifier {
         save(conn, userId, NotificationType.EXPIRED,
             "An auction you were leading at " + money(amount)
             + " could not be completed because your balance did not cover it.");
+    }
+
+    @Override
+    public void duplicateTicket(Connection conn, int userId, int listingId) throws SQLException {
+        save(conn, userId, NotificationType.EXPIRED,
+            "Your purchase could not complete because you already have a ticket for this game.");
     }
 
     @Override

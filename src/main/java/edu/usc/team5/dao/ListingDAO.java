@@ -96,6 +96,12 @@ public class ListingDAO extends BaseDAO<Listing> {
         }
     }
 
+    public boolean hasWinningBidForGame(Connection conn, int userId, int gameId) throws SQLException {
+        return queryLong(conn, "SELECT COUNT(*) FROM Listings "
+            + "WHERE highest_bidder_id = ? AND game_id = ? AND status = 'ACTIVE'",
+            userId, gameId) > 0;
+    }
+
     /**
      * Moves a listing out of ACTIVE. Returns 0 if it had already left, which is how callers
      * detect that another thread closed it first.

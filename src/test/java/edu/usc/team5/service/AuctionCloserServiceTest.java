@@ -104,6 +104,37 @@ class AuctionCloserServiceTest {
         when(listings.findForUpdate(conn, LISTING)).thenReturn(Optional.of(listing));
     }
 
+    @Test
+    void closingContinuesAfterOneListingFails() throws SQLException {
+        when(listings.findDueForClosing(NOW, 100)).thenReturn(List.of(LISTING, LISTING + 1));
+        AuctionOutcome closed = AuctionOutcome.expired(LISTING + 1, SELLER);
+        AuctionCloserService batch = new AuctionCloserService(listings, bids, balances, tickets,
+                transactions, rooms, notifier) {
+            @Override
+            public AuctionOutcome closeListing(int listingId) throws SQLException {
+                if (listingId == LISTING) {
+                    throw new SQLException("First listing failed");
+                }
+                return closed;
+            }
+        };
+
+        assertEquals(List.of(closed), batch.closeDueAuctions());
+    }
+
+    @Test
+    void olderWinningBidDoesNotBuyASecondTicketForTheSameGame() throws SQLException {
+        listingIs(ended(WINNER, "85.00", ListingStatus.ACTIVE));
+        when(tickets.countOwnedForGame(conn, WINNER, 3)).thenReturn(1L);
+
+        assertEquals(AuctionOutcome.Ending.DUPLICATE_TICKET, closer.closeLocked(conn, LISTING).ending());
+        verify(listings).finish(conn, LISTING, ListingStatus.EXPIRED);
+        verify(tickets).returnToSeller(conn, LISTING, SELLER);
+        verify(notifier).duplicateTicket(conn, WINNER, LISTING);
+        verifyNoInteractions(transactions);
+        verify(balances, never()).debitIfSufficient(any(), anyInt(), any());
+    }
+
     // ---------------------------------------------------------------- sold
 
     @Test

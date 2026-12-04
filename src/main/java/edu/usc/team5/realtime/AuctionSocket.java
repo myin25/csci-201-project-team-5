@@ -109,6 +109,11 @@ public class AuctionSocket {
 
     @OnMessage
     public void onMessage(String raw, Session session) {
+        if (!hasCurrentSession(session, userId)) {
+            LIVE.sendTo(session, AuctionEvent.error(listingId, "Your session ended. Log in to bid."));
+            close(session, CloseReason.CloseCodes.VIOLATED_POLICY, "Session ended");
+            return;
+        }
         ClientMessage message;
         try {
             message = Json.fromJson(raw, ClientMessage.class);
@@ -247,6 +252,11 @@ public class AuctionSocket {
         } catch (IOException e) {
             LOG.log(Level.FINE, "Could not close auction socket", e);
         }
+    }
+
+    /** Guests may watch. Signed-in sockets must still belong to the same HTTP session user. */
+    static boolean hasCurrentSession(Session socket, Integer connectedUserId) {
+        return connectedUserId == null || connectedUserId.equals(userIdFrom(socket));
     }
 
     /** The logged-in user id from the handshake session, or null for a guest. */

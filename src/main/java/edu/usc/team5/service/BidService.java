@@ -43,11 +43,8 @@ import java.util.Optional;
  * this the 3-to-5-minute rule. Three minutes is used here, which is the shortest value in that
  * range and so the one that ends auctions soonest while still satisfying it.
  *
- * <p><b>What this class does not do.</b> It checks that a bidder can afford their bid, but it
- * does not reserve the money: a user with $100 can lead two $80 auctions, and the one that
- * closes second will find the balance gone and fail its payment (see
- * {@link AuctionCloserService}). Holding funds across auctions would need an escrow column that
- * the schema does not have, and is worth raising with the team rather than faking here.
+ * <p>Leading bids hold funds until the bidder is outbid or the auction closes. The listing
+ * lock protects the price. The bidder's user row lock protects commitments across auctions.
  */
 public class BidService {
 
@@ -141,10 +138,17 @@ public class BidService {
             return BidResult.rejected(BidRejection.ALREADY_WINNING);
         }
 
-        // One ticket per game, from the high-level requirements. Checked here rather than at
-        // closing time so a user is told before they are on the hook for a bid.
+        // Take the user lock before reading ownership or commitments. Withdrawals and settlement
+        // use the same lock, and other bids by this user cannot read the old commitments.
+        Optional<BigDecimal> balance = balances.findForUpdate(conn, bidderId);
+        if (balance.isEmpty()) {
+            return BidResult.rejected(BidRejection.INSUFFICIENT_BALANCE);
+        }
         if (tickets.countOwnedForGame(conn, bidderId, listing.getGameId()) > 0) {
             return BidResult.rejected(BidRejection.ALREADY_HAS_TICKET);
+        }
+        if (listings.hasWinningBidForGame(conn, bidderId, listing.getGameId())) {
+            return BidResult.rejected(BidRejection.ALREADY_LEADS_FOR_GAME);
         }
 
         // The 100-bidder cap. Claiming a seat here as well as on page load means a bid posted
@@ -162,8 +166,8 @@ public class BidService {
             return BidResult.rejected(BidRejection.TOO_LOW);
         }
 
-        BigDecimal balance = balances.find(conn, bidderId).orElse(BigDecimal.ZERO);
-        if (balance.compareTo(amount) < 0) {
+        BigDecimal available = balance.get().subtract(balances.heldForWinningBids(conn, bidderId));
+        if (available.compareTo(amount) < 0) {
             return BidResult.rejected(BidRejection.INSUFFICIENT_BALANCE);
         }
 

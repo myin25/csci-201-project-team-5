@@ -6,8 +6,7 @@ import java.math.BigDecimal;
  * What happened when one auction closed, returned by
  * {@link edu.usc.team5.service.AuctionCloserService#closeListing}.
  *
- * Three endings, and the scheduler, the WebSocket broadcast and the tests all branch on which
- * one came back:
+ * The scheduler and WebSocket broadcast use the ending to report what happened:
  *
  * <ul>
  *   <li>{@code SOLD} - there were bids and the winner's balance covered the price. Money moved
@@ -17,6 +16,7 @@ import java.math.BigDecimal;
  *       balance elsewhere while this auction ran). The Transaction is FAILED and the tickets
  *       stay with the seller.</li>
  *   <li>{@code EXPIRED} - nobody bid. The tickets go back to the seller.</li>
+ *   <li>{@code DUPLICATE_TICKET} - the highest bidder already owns a ticket for the game.</li>
  *   <li>{@code SKIPPED} - the listing was already closed, so this run did nothing. Closing is
  *       therefore safe to re-run, which matters because the scheduler and a last-second bid can
  *       both reach the same listing.</li>
@@ -29,7 +29,7 @@ public record AuctionOutcome(
         int sellerId,
         BigDecimal amount) {
 
-    public enum Ending { SOLD, PAYMENT_FAILED, EXPIRED, SKIPPED }
+    public enum Ending { SOLD, PAYMENT_FAILED, EXPIRED, DUPLICATE_TICKET, SKIPPED }
 
     public static AuctionOutcome sold(int listingId, int winnerId, int sellerId, BigDecimal amount) {
         return new AuctionOutcome(Ending.SOLD, listingId, winnerId, sellerId, amount);
@@ -42,6 +42,10 @@ public record AuctionOutcome(
 
     public static AuctionOutcome expired(int listingId, int sellerId) {
         return new AuctionOutcome(Ending.EXPIRED, listingId, null, sellerId, null);
+    }
+
+    public static AuctionOutcome duplicateTicket(int listingId, int sellerId) {
+        return new AuctionOutcome(Ending.DUPLICATE_TICKET, listingId, null, sellerId, null);
     }
 
     public static AuctionOutcome skipped(int listingId) {

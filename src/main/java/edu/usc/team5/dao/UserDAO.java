@@ -8,7 +8,6 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
 
 /**
@@ -17,6 +16,8 @@ import java.util.Optional;
  * which can add those methods here.
  */
 public class UserDAO extends BaseDAO<User> {
+    private final BalanceDAO balances = new BalanceDAO();
+
 
     public UserDAO() {
         super("Users", "user_id");
@@ -122,11 +123,7 @@ public class UserDAO extends BaseDAO<User> {
     }
 
     public BigDecimal getHeldAmount(Connection conn, int userId) throws SQLException {
-        List<BigDecimal> rows = query(conn,
-            "SELECT COALESCE(SUM(current_price), 0) FROM Listings "
-            + "WHERE highest_bidder_id = ? AND status = 'ACTIVE'",
-            rs -> rs.getBigDecimal(1), userId);
-        return rows.get(0);
+        return balances.heldForWinningBids(conn, userId);
     }
 
     /** Adds money to the user's balance and returns the new balance. */
@@ -154,12 +151,8 @@ public class UserDAO extends BaseDAO<User> {
      */
     public BigDecimal changeBalance(Connection conn, int userId, BigDecimal delta, boolean keepHeldFunds)
             throws SQLException {
-        List<BigDecimal> rows = query(conn,
-            "SELECT balance FROM Users WHERE user_id = ? FOR UPDATE", rs -> rs.getBigDecimal(1), userId);
-        if (rows.isEmpty()) {
-            throw new SQLException("No user with id " + userId);
-        }
-        BigDecimal current = rows.get(0);
+        BigDecimal current = balances.findForUpdate(conn, userId)
+            .orElseThrow(() -> new SQLException("No user with id " + userId));
         if (keepHeldFunds) {
             BigDecimal available = current.subtract(getHeldAmount(conn, userId)).max(BigDecimal.ZERO);
             if (delta.negate().compareTo(available) > 0) {

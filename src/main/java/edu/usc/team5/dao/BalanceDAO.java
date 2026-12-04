@@ -41,6 +41,16 @@ public class BalanceDAO extends BaseDAO<BigDecimal> {
         return queryOne(conn, "SELECT balance FROM Users WHERE user_id = ?", userId);
     }
 
+    public Optional<BigDecimal> findForUpdate(Connection conn, int userId) throws SQLException {
+        return queryOne(conn, "SELECT balance FROM Users WHERE user_id = ? FOR UPDATE", userId);
+    }
+
+    public BigDecimal heldForWinningBids(Connection conn, int userId) throws SQLException {
+        return query(conn, "SELECT COALESCE(SUM(current_price), 0) FROM Listings "
+            + "WHERE highest_bidder_id = ? AND status = 'ACTIVE'",
+            rs -> rs.getBigDecimal(1), userId).getFirst();
+    }
+
     /**
      * Takes {@code amount} off a user's balance, but only if the balance covers it.
      *

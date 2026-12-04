@@ -19,6 +19,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Ending an auction: paying the seller, handing over the tickets, and telling everyone.
@@ -28,12 +30,13 @@ import java.util.Optional;
  * {@link edu.usc.team5.scheduler.AuctionJobs}. It finds listings that are still ACTIVE with an
  * end time in the past and settles each one.
  *
- * <p><b>Three endings.</b> No bids: the tickets go back to the seller and the listing is
+ * <p><b>Settlement.</b> No bids: the tickets go back to the seller and the listing is
  * EXPIRED. Bids and the winner can pay: money moves from winner to seller, the tickets change
  * hands, the listing is SOLD and the Transaction is COMPLETED. Bids but the winner cannot pay
  * (they spent the balance winning something else while this auction ran): the Transaction is
- * FAILED, the tickets stay with the seller, and the listing is EXPIRED. The last case is real
- * rather than theoretical because {@link BidService} checks a balance without reserving it.
+ * FAILED, the tickets stay with the seller, and the listing is EXPIRED. Older bids can
+ * still reach this path. If the highest bidder already owns a ticket for the game, the
+ * listing expires and the buyer is never charged.
  *
  * <p><b>Safe to run twice.</b> The scheduler runs on a timer, and more than one Tomcat could
  * run it at once. Each close locks its listing and then re-checks that the listing is still
@@ -52,6 +55,7 @@ import java.util.Optional;
  * container.
  */
 public class AuctionCloserService {
+    private static final Logger LOG = Logger.getLogger(AuctionCloserService.class.getName());
 
     /** How many auctions one sweep settles, so a backlog cannot hold locks for minutes. */
     private static final int BATCH_SIZE = 100;
@@ -93,9 +97,13 @@ public class AuctionCloserService {
         List<Integer> due = listings.findDueForClosing(Clock.now(), BATCH_SIZE);
         List<AuctionOutcome> outcomes = new ArrayList<>(due.size());
         for (int listingId : due) {
-            AuctionOutcome outcome = closeListing(listingId);
-            if (outcome.ending() != AuctionOutcome.Ending.SKIPPED) {
-                outcomes.add(outcome);
+            try {
+                AuctionOutcome outcome = closeListing(listingId);
+                if (outcome.ending() != AuctionOutcome.Ending.SKIPPED) {
+                    outcomes.add(outcome);
+                }
+            } catch (SQLException | RuntimeException e) {
+                LOG.log(Level.WARNING, "Could not close auction " + listingId + "; will retry", e);
             }
         }
         return outcomes;
@@ -159,6 +167,18 @@ public class AuctionCloserService {
         int winnerId = listing.getHighestBidderId();
         BigDecimal price = listing.getCurrentPrice();
         Instant now = Clock.now();
+
+        // Serialize ownership checks across auctions. Lock both accounts in ID order so
+        // simultaneous sales between the same two users take the locks in the same order.
+        balances.findForUpdate(conn, Math.min(winnerId, sellerId));
+        balances.findForUpdate(conn, Math.max(winnerId, sellerId));
+        if (tickets.countOwnedForGame(conn, winnerId, listing.getGameId()) > 0) {
+            listings.finish(conn, listingId, ListingStatus.EXPIRED);
+            tickets.returnToSeller(conn, listingId, sellerId);
+            notifier.duplicateTicket(conn, winnerId, listingId);
+            notifier.expired(conn, sellerId, listingId);
+            return AuctionOutcome.duplicateTicket(listingId, sellerId);
+        }
 
         long transactionId = transactions.create(conn, listingId, winnerId, sellerId, price,
             PaymentStatus.PENDING, now);

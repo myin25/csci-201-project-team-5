@@ -81,8 +81,6 @@
     .then(function (data) {
       state.antiSnipeSeconds = data.antiSnipeSeconds || state.antiSnipeSeconds;
       state.heartbeatSeconds = data.heartbeatSeconds || state.heartbeatSeconds;
-      state.minimumBid = data.minimumBid;
-
       el.title.textContent = 'Section ' + data.section + ', row ' + data.row + ' - '
         + data.quantity + (data.quantity === 1 ? ' ticket' : ' tickets');
       el.seatDetail.textContent = 'Starting price $' + data.startingPrice
@@ -354,7 +352,7 @@
   function setPrice(amount, leaderId, isMine) {
     if (amount === null || amount === undefined) { return; }
     el.price.textContent = '$' + amount;
-    state.minimumBid = nextCent(amount);
+    state.minimumBid = leaderId || isMine ? nextCent(amount) : Number(amount).toFixed(2);
     el.hint.textContent = 'Next bid must be at least $' + state.minimumBid + '.';
     if (isMine) {
       el.leader.textContent = 'You are the highest bidder.';

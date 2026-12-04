@@ -145,6 +145,7 @@ public class AuctionJobs implements ServletContextListener {
             case PAYMENT_FAILED -> "Auction ended, but the payment did not go through, so the "
                 + "tickets stayed with the seller.";
             case EXPIRED -> "Auction ended with no bids.";
+            case DUPLICATE_TICKET -> "Auction ended without a sale. The highest bidder already has a ticket for this game.";
             case SKIPPED -> "Auction ended.";
         };
     }

@@ -35,7 +35,7 @@ public enum BidRejection {
     TOO_LOW(409, "Someone has already bid that much or more"),
 
     /** The bidder's balance would not cover the bid. */
-    INSUFFICIENT_BALANCE(409, "Your balance is too low for that bid"),
+    INSUFFICIENT_BALANCE(409, "Your available balance is too low for that bid"),
 
     /** The auction is at its bidder limit and this user is in the waiting queue. */
     NOT_ADMITTED(403, "This auction is full. You are in the waiting queue"),
@@ -44,7 +44,9 @@ public enum BidRejection {
     ALREADY_WINNING(409, "You are already the highest bidder"),
 
     /** One ticket per game: this user already holds a ticket for this game. */
-    ALREADY_HAS_TICKET(403, "You already have a ticket for this game");
+    ALREADY_HAS_TICKET(403, "You already have a ticket for this game"),
+
+    ALREADY_LEADS_FOR_GAME(409, "You are already winning another auction for this game");
 
     private final int status;
     private final String message;

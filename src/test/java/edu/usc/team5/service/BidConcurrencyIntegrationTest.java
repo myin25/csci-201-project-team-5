@@ -208,6 +208,57 @@ class BidConcurrencyIntegrationTest {
         }
     }
 
+    @Test
+    void simultaneousBidsByOneUserShareTheSameAvailableBalance() throws Exception {
+        Fixture fixture = createFixture(Duration.ofHours(1));
+        int bidderId = fixture.bidderIds.getFirst();
+        int secondGame = 0;
+        int secondListing = 0;
+        try {
+            try (Connection conn = Db.getConnection()) {
+                exec(conn, "UPDATE Users SET balance = 100 WHERE user_id = ?", bidderId);
+                secondGame = (int) insert(conn,
+                    "INSERT INTO Games (opponent, game_date, location) VALUES (?, ?, ?)",
+                    "other-" + TAG, utc(Clock.now().plus(Duration.ofDays(31))), "Coliseum");
+                secondListing = (int) insert(conn,
+                    "INSERT INTO Listings (seller_id, game_id, section, seat_row, quantity, "
+                    + "starting_price, current_price, start_time, end_time, status) "
+                    + "SELECT seller_id, ?, section, seat_row, quantity, starting_price, current_price, "
+                    + "start_time, end_time, status FROM Listings WHERE listing_id = ?",
+                    secondGame, fixture.listingId);
+            }
+
+            int otherListing = secondListing;
+            CyclicBarrier gate = new CyclicBarrier(2);
+            try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+                Future<BidResult> first = pool.submit(() -> {
+                    gate.await(20, TimeUnit.SECONDS);
+                    return bidService.placeBid(bidderId, fixture.listingId, new BigDecimal("80.00"));
+                });
+                Future<BidResult> second = pool.submit(() -> {
+                    gate.await(20, TimeUnit.SECONDS);
+                    return bidService.placeBid(bidderId, otherListing, new BigDecimal("80.00"));
+                });
+                List<BidResult> results = List.of(first.get(30, TimeUnit.SECONDS),
+                    second.get(30, TimeUnit.SECONDS));
+                assertEquals(1, results.stream().filter(BidResult::accepted).count());
+                assertSame(BidRejection.INSUFFICIENT_BALANCE,
+                    results.stream().filter(result -> !result.accepted()).findFirst().orElseThrow().rejection());
+            }
+        } finally {
+            try (Connection conn = Db.getConnection()) {
+                if (secondListing != 0) {
+                    deleteListing(conn, secondListing);
+                }
+                if (secondGame != 0) {
+                    exec(conn, "DELETE FROM Games WHERE game_id = ?", secondGame);
+                }
+            } finally {
+                cleanUp(fixture);
+            }
+        }
+    }
+
     // ---------------------------------------------------------------- running two bids at once
 
     /** Runs two bids that are released at the same instant, and returns both results. */
@@ -288,16 +339,10 @@ class BidConcurrencyIntegrationTest {
             List<Integer> users = new ArrayList<>(fixture.bidderIds);
             users.add(fixture.sellerId);
 
-            exec(conn, "DELETE FROM AuctionParticipants WHERE listing_id = ?", fixture.listingId);
-            exec(conn, "DELETE FROM AuctionQueue WHERE listing_id = ?", fixture.listingId);
-            exec(conn, "DELETE FROM Bids WHERE listing_id = ?", fixture.listingId);
-            exec(conn, "DELETE FROM Transactions WHERE listing_id = ?", fixture.listingId);
-            exec(conn, "DELETE FROM Tickets WHERE listing_id = ?", fixture.listingId);
             for (int userId : users) {
                 exec(conn, "DELETE FROM Notifications WHERE user_id = ?", userId);
             }
-            // The listing points at the winning bidder, so it has to go before the users do.
-            exec(conn, "DELETE FROM Listings WHERE listing_id = ?", fixture.listingId);
+            deleteListing(conn, fixture.listingId);
             for (int userId : users) {
                 exec(conn, "DELETE FROM Users WHERE user_id = ?", userId);
             }
@@ -307,6 +352,15 @@ class BidConcurrencyIntegrationTest {
             // the test. Rows are tagged with this run, so leftovers are easy to spot.
             System.err.println("Could not clean up " + TAG + ": " + e.getMessage());
         }
+    }
+
+    private void deleteListing(Connection conn, int listingId) throws SQLException {
+        exec(conn, "DELETE FROM AuctionParticipants WHERE listing_id = ?", listingId);
+        exec(conn, "DELETE FROM AuctionQueue WHERE listing_id = ?", listingId);
+        exec(conn, "DELETE FROM Bids WHERE listing_id = ?", listingId);
+        exec(conn, "DELETE FROM Transactions WHERE listing_id = ?", listingId);
+        exec(conn, "DELETE FROM Tickets WHERE listing_id = ?", listingId);
+        exec(conn, "DELETE FROM Listings WHERE listing_id = ?", listingId);
     }
 
     private long countBids(int listingId) throws SQLException {
