@@ -3,11 +3,108 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>USC Ticket Auction</title>
+  <title>Trojan Ticket Exchange</title>
+  <link rel="stylesheet" href="css/home.css">
 </head>
 <body>
-  <h1>USC Ticket Auction</h1>
-  <p>Placeholder page. The frontend team replaces this.</p>
-  <p>Check the backend: <a href="api/health">api/health</a></p>
+  <!--
+    The home page (page 1 of the GUI design). Everything live comes from the events API
+    (js/home.js):
+      GET  api/events?month=YYYY-MM   games for the "Upcoming games" mini calendar
+      GET  api/events                 every upcoming game, used to find the auction ending soonest
+      GET  api/events/{gameId}        one game's open listings
+      GET  api/login                  who is signed in (guests see Sign in / Create account)
+  -->
+  <header class="nav">
+    <a class="logo" href="index.html">
+      <span class="logo-mark">TT</span>
+      <span class="logo-text">
+        <strong>TROJAN</strong>
+        <small>TICKET EXCHANGE</small>
+      </span>
+    </a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="calendar.html" class="active">Events</a>
+      <a href="calendar.html">Marketplace</a>
+      <a href="account.html">My Dashboard</a>
+    </nav>
+    <div class="nav-account" id="nav-guest">
+      <a class="btn btn-outline" href="login.html">Sign in</a>
+      <a class="btn btn-primary" href="signup.html">Create account</a>
+    </div>
+    <div class="nav-account" id="nav-user" hidden>
+      <span id="nav-greeting" class="greeting"></span>
+      <button type="button" id="logout" class="btn btn-outline">Log out</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <h1 class="headline">Your next game starts here.</h1>
+    <p class="subhead">Buy and sell USC football tickets with fellow Trojans.</p>
+
+    <section class="hero">
+      <div>
+        <h2>A seat in the stands. A community you know.</h2>
+        <p>Browse freely. Verify your USC email to bid or sell.</p>
+      </div>
+      <a class="btn btn-light" href="calendar.html">Browse tickets</a>
+    </section>
+
+    <div class="grid">
+      <section class="card games">
+        <div class="games-head">
+          <div>
+            <h2>Upcoming games</h2>
+            <p class="muted">Select a highlighted day to view tickets for that game.</p>
+          </div>
+          <div class="month-nav">
+            <button type="button" id="prev-month" aria-label="Previous month">&lsaquo;</button>
+            <span id="month-name"></span>
+            <button type="button" id="next-month" aria-label="Next month">&rsaquo;</button>
+          </div>
+        </div>
+        <div class="mini-weekdays" aria-hidden="true">
+          <span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span>
+        </div>
+        <div id="mini-grid" class="mini-grid"></div>
+        <p id="games-status" class="muted status" role="status" aria-live="polite"></p>
+      </section>
+
+      <div class="side">
+        <section class="card steps">
+          <h2>Game day, made simple</h2>
+          <ol>
+            <li><strong><span>01</span> Find your game</strong><p>Choose a date and compare active auctions.</p></li>
+            <li><strong><span>02</span> Join the bidding</strong><p>Add funds to your balance and place your bid.</p></li>
+            <li><strong><span>03</span> Take your seat</strong><p>Win the auction and receive your ticket.</p></li>
+          </ol>
+        </section>
+
+        <section class="card ending" id="ending" aria-live="polite">
+          <span class="pill">ENDING SOON</span>
+          <div id="ending-live" hidden>
+            <h2 id="ending-title"></h2>
+            <p id="ending-seats" class="muted"></p>
+            <div class="ending-row">
+              <span id="ending-price" class="price"></span>
+              <span id="ending-countdown" class="countdown"></span>
+            </div>
+            <a id="ending-link" class="btn btn-primary btn-block" href="calendar.html">View live auction</a>
+          </div>
+          <div id="ending-empty">
+            <p id="ending-message" class="muted">Looking for live auctions...</p>
+            <a class="btn btn-outline btn-block" href="calendar.html">See the game calendar</a>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>TROJAN TICKET EXCHANGE / CSCI 201 · TEAM 5</span>
+    <span>Simulated payments · USC students only</span>
+  </footer>
+
+  <script src="js/home.js"></script>
 </body>
 </html>
