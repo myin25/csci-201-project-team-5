@@ -1,0 +1,214 @@
+/*
+ * Styles for the home page (index.html), following page 1 of the GUI design.
+ * Same colours as the calendar and auction pages so the site feels like one app.
+ */
+
+:root {
+  --cardinal: #990000;
+  --cardinal-dark: #7a0000;
+  --gold: #ffcc00;
+  --gold-soft: #fff1cc;
+  --ink: #1b1b1b;
+  --muted: #6b6b6b;
+  --line: #e2e2e2;
+  --panel: #ffffff;
+  --page: #f6f6f7;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  line-height: 1.5;
+  border-top: 4px solid var(--cardinal);
+}
+
+h1, h2, p { margin: 0; }
+.muted { color: var(--muted); }
+[hidden] { display: none !important; }
+
+/* ---------------------------------------------------------------- buttons */
+
+.btn {
+  display: inline-block;
+  padding: 0.6rem 1.2rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  text-align: center;
+  cursor: pointer;
+}
+.btn-primary { background: var(--cardinal); color: #fff; }
+.btn-primary:hover { background: var(--cardinal-dark); }
+.btn-outline { background: #fff; color: var(--ink); border-color: var(--line); }
+.btn-outline:hover { border-color: var(--muted); }
+.btn-light { background: #fff; color: var(--ink); min-width: 12rem; }
+.btn-block { display: block; width: 100%; }
+
+/* ---------------------------------------------------------------- nav bar */
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding: 0.9rem 2rem;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.logo { display: flex; align-items: center; gap: 0.6rem; text-decoration: none; }
+.logo-mark {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 8px;
+  background: var(--cardinal);
+  color: #fff;
+  font-weight: 800;
+}
+.logo-text { display: flex; flex-direction: column; line-height: 1.1; }
+.logo-text strong { color: var(--cardinal); font-size: 1.15rem; }
+.logo-text small { color: var(--muted); font-weight: 700; font-size: 0.7rem; letter-spacing: 0.04em; }
+
+.nav-links { display: flex; gap: 2rem; flex: 1; justify-content: center; }
+.nav-links a { color: var(--muted); text-decoration: none; }
+.nav-links a:hover { color: var(--ink); }
+.nav-links a.active { color: var(--cardinal); font-weight: 700; }
+
+.nav-account { display: flex; align-items: center; gap: 0.75rem; }
+.greeting { font-weight: 600; }
+
+/* ---------------------------------------------------------------- page */
+
+.page { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+
+.headline { font-size: 2.4rem; line-height: 1.2; }
+.subhead { color: var(--muted); margin-top: 0.4rem; }
+
+.hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  margin: 1.75rem 0;
+  padding: 2.2rem 2.5rem;
+  border-radius: 14px;
+  background: var(--cardinal);
+  color: #fff;
+}
+.hero h2 { font-size: 1.9rem; line-height: 1.2; }
+.hero p { margin-top: 0.5rem; opacity: 0.92; }
+
+.grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 1.5rem; align-items: start; }
+.side { display: grid; gap: 1.5rem; }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1.6rem 1.8rem;
+}
+.card h2 { font-size: 1.4rem; }
+
+/* ---------------------------------------------------------------- upcoming games */
+
+.games-head { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
+.games-head p { margin-top: 0.25rem; font-size: 0.95rem; }
+
+.month-nav { display: flex; align-items: center; gap: 0.5rem; white-space: nowrap; align-self: flex-start; }
+.month-nav span { color: var(--cardinal); font-weight: 800; letter-spacing: 0.05em; min-width: 8.5rem; text-align: center; }
+.month-nav button {
+  border: none;
+  background: none;
+  color: var(--cardinal);
+  font-size: 1.5rem;
+  line-height: 1;
+  padding: 0.2rem 0.5rem;
+  cursor: pointer;
+}
+
+.mini-weekdays, .mini-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 0.4rem; }
+.mini-weekdays span { color: var(--muted); font-size: 0.8rem; font-weight: 700; padding: 0 0.5rem 0.4rem; }
+
+.day {
+  min-height: 4.2rem;
+  padding: 0.45rem 0.5rem;
+  border-radius: 8px;
+  font-weight: 700;
+}
+.day.empty { visibility: hidden; }
+.day.today .num { color: var(--cardinal); text-decoration: underline; }
+
+a.day.game {
+  display: block;
+  background: var(--gold-soft);
+  color: var(--cardinal);
+  text-decoration: none;
+}
+a.day.game:hover { outline: 2px solid var(--cardinal); }
+a.day.game.past { opacity: 0.55; }
+.day .opp { display: block; font-size: 0.7rem; font-weight: 800; letter-spacing: 0.03em; text-transform: uppercase; overflow-wrap: anywhere; }
+
+.status { margin-top: 0.75rem; }
+.status:empty { display: none; }
+
+/* ---------------------------------------------------------------- steps */
+
+.steps ol { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; gap: 1.1rem; }
+.steps strong span { margin-right: 0.4rem; }
+.steps p { color: var(--muted); font-size: 0.92rem; }
+
+/* ---------------------------------------------------------------- ending soon */
+
+.pill {
+  display: inline-block;
+  padding: 0.25rem 0.9rem;
+  border-radius: 999px;
+  background: #fbe9e9;
+  color: var(--cardinal);
+  font-size: 0.8rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.ending h2 { font-size: 1.9rem; margin-top: 1rem; }
+.ending-row { display: flex; justify-content: space-between; align-items: baseline; margin: 0.75rem 0 1.1rem; }
+.price { font-size: 2.1rem; font-weight: 800; }
+.countdown { font-size: 1.7rem; font-weight: 800; color: var(--cardinal); font-variant-numeric: tabular-nums; }
+#ending-empty p { margin: 1rem 0; }
+
+/* ---------------------------------------------------------------- footer */
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 2rem;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- phones */
+
+@media (max-width: 860px) {
+  .nav { flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem 1rem; }
+  .nav-links { order: 3; flex-basis: 100%; justify-content: flex-start; gap: 1.25rem; }
+  .page { padding: 1.25rem 1rem; }
+  .headline { font-size: 1.8rem; }
+  .hero { flex-direction: column; align-items: flex-start; padding: 1.5rem; }
+  .hero h2 { font-size: 1.4rem; }
+  .grid { grid-template-columns: 1fr; }
+  .card { padding: 1.25rem; }
+  .games-head { flex-direction: column; }
+  .day { min-height: 3.2rem; padding: 0.3rem; font-size: 0.9rem; }
+  .day .opp { font-size: 0.6rem; }
+  .footer { flex-direction: column; padding: 1rem; }
+}
