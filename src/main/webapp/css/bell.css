@@ -1,0 +1,76 @@
+/*
+ * The notification bell ("Alerts" with an unread count) and its dropdown.
+ *
+ * Kept in its own file with its own colours and only .bell-prefixed rules, so loading it on
+ * another page (the live auction page does) cannot change how that page looks.
+ * Drawn by js/notifications.js inside <div id="notification-bell"></div>.
+ */
+.bell [hidden] { display: none; }
+.bell .link-button { background: none; border: none; padding: 0; color: #990000; font: inherit; text-decoration: underline; cursor: pointer; }
+.bell { position: relative; margin-left: auto; }
+.bell-button {
+  background: transparent;
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 999px;
+  padding: 0.35rem 0.9rem;
+  font: inherit;
+  cursor: pointer;
+}
+.bell-badge {
+  display: inline-block;
+  min-width: 1.4rem;
+  margin-left: 0.4rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #ffcc00;
+  color: #1b1b1b;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+}
+.bell-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  z-index: 20;
+  width: min(380px, 92vw);
+  max-height: 70vh;
+  overflow-y: auto;
+  background: #ffffff;
+  color: #1b1b1b;
+  border: 1px solid #e2e2e2;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+}
+.bell-header {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid #e2e2e2;
+}
+.bell-list { list-style: none; margin: 0; padding: 0; }
+.bell-item {
+  display: flex;
+  gap: 0.7rem;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid #e2e2e2;
+  cursor: pointer;
+}
+.bell-item:hover, .bell-item:focus { background: #faf7ee; outline: none; }
+.bell-item.is-read { opacity: 0.6; }
+.bell-tag {
+  flex: none;
+  align-self: flex-start;
+  min-width: 3.4rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  background: #990000;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-align: center;
+}
+.bell-message { margin: 0; overflow-wrap: anywhere; }
+.bell-time { margin: 0.15rem 0 0; color: #6b6b6b; font-size: 0.8rem; }
+.bell-empty { padding: 1.2rem; text-align: center; color: #6b6b6b; }

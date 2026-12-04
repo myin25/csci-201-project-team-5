@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Dashboard · Trojan Ticket Exchange</title>
+  <link rel="stylesheet" href="css/account.css">
+  <link rel="stylesheet" href="css/bell.css">
+</head>
+<body>
+
+  <!-- Placeholder nav bar. Swap in the shared nav once it exists, and keep the
+       <div id="notification-bell"> inside it: that is where the bell draws itself. -->
+  <header class="nav">
+    <a class="brand" href="index.html">Trojan Ticket Exchange</a>
+    <nav>
+      <a href="index.html">Marketplace</a>
+      <a href="account.html" aria-current="page">My Dashboard</a>
+      <a href="login.html" data-logout>Log out</a>
+    </nav>
+    <div id="notification-bell"></div>
+  </header>
+
+  <p id="page-error" class="page-error" role="alert" hidden></p>
+
+  <main id="page" hidden>
+
+    <section class="hero">
+      <div class="identity">
+        <div id="avatar" class="avatar"></div>
+        <div>
+          <h1 id="profile-name"></h1>
+          <p class="muted"><span id="profile-username"></span> · <span id="profile-email"></span> · USC verified</p>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="stat"><span id="stat-bids" class="stat-number">0</span><span>Active bids</span><span id="stat-bids-note" class="muted"></span></div>
+        <div class="stat"><span id="stat-listings" class="stat-number">0</span><span>Live listings</span></div>
+        <div class="stat"><span id="stat-queue" class="stat-number">0</span><span>In queue</span></div>
+        <div class="stat"><span id="stat-won" class="stat-number">0</span><span>Tickets won</span></div>
+      </div>
+    </section>
+
+    <section aria-label="Your auctions">
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tab-bids" aria-controls="panel-bids" aria-selected="true">My Bids <span id="tab-count-bids"></span></button>
+        <button role="tab" id="tab-listings" aria-controls="panel-listings" aria-selected="false">My Listings <span id="tab-count-listings"></span></button>
+        <button role="tab" id="tab-queue" aria-controls="panel-queue" aria-selected="false">My Queue <span id="tab-count-queue"></span></button>
+        <button role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false">Auction History <span id="tab-count-history"></span></button>
+      </div>
+      <div id="panel-bids" class="panel" role="tabpanel" aria-labelledby="tab-bids"></div>
+      <div id="panel-listings" class="panel" role="tabpanel" aria-labelledby="tab-listings" hidden></div>
+      <div id="panel-queue" class="panel" role="tabpanel" aria-labelledby="tab-queue" hidden></div>
+      <div id="panel-history" class="panel" role="tabpanel" aria-labelledby="tab-history" hidden></div>
+    </section>
+
+    <h2>Account</h2>
+    <div class="settings">
+
+      <section class="box">
+        <h3>Balance</h3>
+        <p id="balance" class="balance"></p>
+        <p class="muted">Available to withdraw: <span id="balance-available"></span></p>
+        <p id="held-row" class="muted" hidden>Held for auctions you are winning: <span id="balance-held"></span></p>
+        <form id="funds-form">
+          <label for="funds-amount">Amount</label>
+          <input id="funds-amount" name="amount" type="number" min="0.01" max="10000" step="0.01" placeholder="25.00" required>
+          <div class="button-row">
+            <button type="submit" name="action" value="add">Add funds</button>
+            <button type="submit" name="action" value="withdraw" class="secondary">Withdraw</button>
+          </div>
+          <p class="form-message" role="status"></p>
+        </form>
+        <p class="muted small">Payments are simulated for this class project. No real money moves.</p>
+      </section>
+
+      <section class="box">
+        <h3>Profile</h3>
+        <div class="button-row">
+          <button type="button" id="change-picture" class="secondary">Change profile photo</button>
+          <button type="button" id="remove-picture" class="link-button" hidden>Remove photo</button>
+        </div>
+        <input id="picture-input" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <p id="picture-message" class="form-message" role="status"></p>
+        <form id="username-form">
+          <label for="username-input">Username</label>
+          <input id="username-input" name="username" type="text" minlength="3" maxlength="30"
+                 pattern="[A-Za-z0-9_]+" title="3 to 30 letters, numbers or underscores" required>
+          <button type="submit">Save username</button>
+          <p class="form-message" role="status"></p>
+        </form>
+      </section>
+
+      <section class="box">
+        <h3>Change password</h3>
+        <form id="password-form">
+          <label for="current-password">Current password</label>
+          <input id="current-password" name="currentPassword" type="password" autocomplete="current-password" required>
+          <label for="new-password">New password</label>
+          <input id="new-password" name="newPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
+          <label for="confirm-password">Confirm new password</label>
+          <input id="confirm-password" name="confirmPassword" type="password" minlength="8" maxlength="72" autocomplete="new-password" required>
+          <p class="muted small">At least 8 characters.</p>
+          <button type="submit">Update password</button>
+          <p class="form-message" role="status"></p>
+        </form>
+      </section>
+
+    </div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/notifications.js"></script>
+  <script src="js/account.js"></script>
+</body>
+</html>

@@ -21,7 +21,7 @@ CREATE TABLE users (
   password_hash   CHAR(60)     NOT NULL,
   first_name      VARCHAR(50)  NOT NULL,
   last_name       VARCHAR(50)  NOT NULL,
-  profile_pic_url VARCHAR(255) NULL,
+  profile_pic_url TEXT         NULL,
   is_verified     BOOLEAN      NOT NULL DEFAULT FALSE,
   role            VARCHAR(10)  NOT NULL DEFAULT 'USER' CHECK (role IN ('USER','ADMIN')),
   balance         DECIMAL(10,2) NOT NULL DEFAULT 1000.00,
@@ -103,9 +103,11 @@ CREATE TABLE transactions (
 CREATE TABLE notifications (
   notification_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id         INT          NOT NULL REFERENCES users(user_id),
+  listing_id      INT          NULL REFERENCES listings(listing_id) ON DELETE SET NULL,
   message         VARCHAR(255) NOT NULL,
   type            VARCHAR(20)  NOT NULL
-                  CHECK (type IN ('OUTBID','WON','SOLD','EXPIRED','QUEUE_ADMITTED')),
+                  CHECK (type IN ('OUTBID','WON','SOLD','EXPIRED','QUEUE_ADMITTED',
+                                  'AUCTION_STARTED','LISTING_REMOVED')),
   is_read         BOOLEAN      NOT NULL DEFAULT FALSE,
   created_at      TIMESTAMP    NOT NULL
 );

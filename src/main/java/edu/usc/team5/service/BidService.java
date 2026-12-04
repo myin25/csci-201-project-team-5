@@ -68,7 +68,7 @@ public class BidService {
 
     public BidService() {
         this(new ListingDAO(), new BidDAO(), new BalanceDAO(), new TicketDAO(),
-            new AuctionRoomService(), new DbAuctionNotifier());
+            new AuctionRoomService(), NotificationService.getInstance());
     }
 
     public BidService(ListingDAO listings, BidDAO bids, BalanceDAO balances, TicketDAO tickets,

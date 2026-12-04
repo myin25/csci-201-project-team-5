@@ -137,6 +137,35 @@ inside `Db.inTransaction(conn -> { ... })`, passing `conn` to every DAO call.
 - Store money as `BigDecimal`, never `double`.
 - Validate input with `Validator` on the server, even if the frontend already checked.
 
+**To notify a user,** call `NotificationService`. It saves the notification, then pushes it to
+the user's bell if they are online and emails them if they are not. The auction code already
+does this through `AuctionNotifier`, which `NotificationService` implements. Anything else
+(a listing removed by an admin, an auction starting) calls it directly:
+
+```java
+NotificationService.getInstance().trySend(sellerId, NotificationType.LISTING_REMOVED, listingId,
+        "An admin removed your listing for USC vs UCLA.");
+```
+
+**To put the notification bell on a page,** add `<div id="notification-bell"></div>` to its nav
+and load `css/bell.css`, `js/api.js` and `js/notifications.js`. `js/api.js` also has the
+`api()` fetch helper and the `PAGES` list of page file names.
+
+**Email** (password reset codes, notifications for offline users) prints to the Tomcat console unless `SMTP_HOST`, `SMTP_PORT`,
+`SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM` are set as environment variables.
+
+**Who is logged in:** `LoginServlet` puts `userId` and `role` in the session, so call
+`requireUserId(req)` (401 for guests) or `currentUserId(req)` (null for guests). There is no
+separate guest object: a guest is a visitor with no session, and anything that needs an account
+answers 401. On the front end, `api()` in `js/api.js` sends a 401 to `login.html?returnTo=<this
+page>`, and any element with a `data-logout` attribute works as a Log out button.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/login` `{username, password}` | Logs in. 401 "Invalid username or password" for a wrong password or unknown user (same message on purpose), 429 after 5 failures in 10 minutes |
+| `GET /api/login` | `{"loggedIn": false}`, or `loggedIn: true` with userId, username, names, role, verified |
+| `POST /api/logout` | Ends the session |
+
 **Git:** work on your own branch (`git checkout -b yourname/feature`) and open a pull request
 into `main`. Don't push straight to `main`.
 

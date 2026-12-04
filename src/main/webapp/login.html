@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Trojan Ticket Exchange</title>
+  <link rel="stylesheet" href="css/account.css">
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="index.html">Trojan Ticket Exchange</a>
+  </header>
+
+  <main class="narrow">
+    <h1>Welcome back.</h1>
+
+    <form id="login-form" class="box">
+      <h3>Sign in</h3>
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username"
+             maxlength="30" autocapitalize="none" spellcheck="false" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password"
+             maxlength="72" required>
+      <button type="submit">Sign in</button>
+      <p class="form-message" role="alert"></p>
+      <p class="small"><a id="forgot-link" href="reset-password.html">Forgot your password?</a></p>
+    </form>
+
+    <section class="box">
+      <p>New here? <a id="signup-link" href="signup.html">Create an account</a> with your USC email.</p>
+      <p class="muted small">Just looking? You can browse games and watch auctions without an account.</p>
+      <p><a id="guest-link" class="button-link" href="index.html">Continue as guest</a></p>
+    </section>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/login.js"></script>
+</body>
+</html>

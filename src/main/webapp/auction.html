@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Live auction - USC Ticket Auction</title>
   <link rel="stylesheet" href="css/auction.css">
+  <link rel="stylesheet" href="css/bell.css">
 </head>
 <body>
   <!--
@@ -17,6 +18,8 @@
   <header class="topbar">
     <a class="back" href="index.html">&larr; All listings</a>
     <span id="connection" class="connection" data-state="connecting">Connecting&hellip;</span>
+    <!-- Notification bell, drawn by js/notifications.js. Guests get none. -->
+    <div id="notification-bell"></div>
   </header>
 
   <main class="auction" aria-live="polite">
@@ -83,6 +86,8 @@
     </footer>
   </main>
 
+  <script src="js/api.js"></script>
+  <script src="js/notifications.js"></script>
   <script src="js/auction.js"></script>
 </body>
 </html>

@@ -317,9 +317,10 @@ public class DatabaseManager {
     }
 
     private static Notification toNotification(ResultSet rs) throws SQLException {
-        return new Notification(rs.getLong("notification_id"), rs.getInt("user_id"), rs.getString("message"),
-                enumOf(rs, "type", NotificationType.class), rs.getBoolean("is_read"),
-                instant(rs, "created_at"));
+        int listingId = rs.getInt("listing_id");
+        return new Notification(rs.getLong("notification_id"), rs.getInt("user_id"),
+                rs.wasNull() ? null : listingId, enumOf(rs, "type", NotificationType.class),
+                rs.getString("message"), rs.getBoolean("is_read"), instant(rs, "created_at"));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

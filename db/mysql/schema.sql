@@ -18,7 +18,7 @@ CREATE TABLE Users (
   password_hash   CHAR(60)     NOT NULL,
   first_name      VARCHAR(50)  NOT NULL,
   last_name       VARCHAR(50)  NOT NULL,
-  profile_pic_url VARCHAR(255) NULL,
+  profile_pic_url TEXT         NULL,              -- small image stored as a data: URL (max ~60 KB)
   is_verified     BOOLEAN      NOT NULL DEFAULT FALSE,
   role            ENUM('USER','ADMIN') NOT NULL DEFAULT 'USER',
   balance         DECIMAL(10,2) NOT NULL DEFAULT 1000.00,
@@ -110,12 +110,14 @@ CREATE TABLE Transactions (
 CREATE TABLE Notifications (
   notification_id BIGINT AUTO_INCREMENT PRIMARY KEY,
   user_id         INT          NOT NULL,
+  listing_id      INT          NULL,              -- the listing it is about, if any (bell links to it)
   message         VARCHAR(255) NOT NULL,
-  type            ENUM('OUTBID','WON','SOLD','EXPIRED','QUEUE_ADMITTED') NOT NULL,
+  type            ENUM('OUTBID','WON','SOLD','EXPIRED','QUEUE_ADMITTED','AUCTION_STARTED','LISTING_REMOVED') NOT NULL,
   is_read         BOOLEAN      NOT NULL DEFAULT FALSE,
   created_at      DATETIME     NOT NULL,
   INDEX idx_notif_user_read (user_id, is_read),
-  CONSTRAINT fk_notif_user FOREIGN KEY (user_id) REFERENCES Users(user_id)
+  CONSTRAINT fk_notif_user    FOREIGN KEY (user_id)    REFERENCES Users(user_id),
+  CONSTRAINT fk_notif_listing FOREIGN KEY (listing_id) REFERENCES Listings(listing_id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 -- One row per seat: a listing with quantity 4 has four Tickets rows

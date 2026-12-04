@@ -1,0 +1,172 @@
+/* Account pages. USC cardinal and gold, same values as css/auction.css.
+   The notification bell has its own file, css/bell.css, so any page can load it. */
+:root {
+  --cardinal: #990000;
+  --cardinal-dark: #7a0000;
+  --gold: #ffcc00;
+  --ink: #1f1f1f;
+  --muted: #5f6368;
+  --line: #e2e2e2;
+  --paper: #ffffff;
+  --page: #f6f5f2;
+  --good: #1b6e3c;
+  --good-bg: #e4f3ea;
+  --bad: #9a1b1b;
+  --bad-bg: #fbe6e6;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+  line-height: 1.45;
+}
+
+[hidden] { display: none !important; }
+
+h1 { font-size: 1.7rem; margin: 0 0 0.2rem; }
+h2 { font-size: 1.25rem; margin: 2.2rem 0 0.8rem; }
+h3 { font-size: 1.05rem; margin: 0 0 0.4rem; }
+p { margin: 0.3rem 0; }
+a { color: var(--cardinal); }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+
+main { max-width: 1040px; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+main.narrow { max-width: 440px; }
+
+/* ---------- nav ---------- */
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0.8rem 1.2rem;
+  background: var(--cardinal);
+  color: #fff;
+}
+.nav .brand { color: #fff; font-weight: 700; text-decoration: none; letter-spacing: 0.02em; }
+.nav nav { display: flex; gap: 1.2rem; flex: 1; }
+.nav nav a { color: #fff; text-decoration: none; opacity: 0.85; }
+.nav nav a[aria-current="page"] { opacity: 1; border-bottom: 2px solid var(--gold); }
+
+/* ---------- hero ---------- */
+.hero {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.2rem;
+  margin-bottom: 1.5rem;
+}
+.identity { display: flex; align-items: center; gap: 1rem; }
+.avatar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--gold);
+  color: var(--cardinal-dark);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.avatar img { width: 100%; height: 100%; object-fit: cover; }
+.stats { display: flex; flex-wrap: wrap; gap: 0.7rem; }
+.stat {
+  display: flex;
+  flex-direction: column;
+  min-width: 110px;
+  padding: 0.6rem 0.9rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 0.85rem;
+}
+.stat-number { font-size: 1.5rem; font-weight: 700; color: var(--cardinal); }
+
+/* ---------- tabs and cards ---------- */
+.tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; border-bottom: 2px solid var(--line); }
+.tabs button {
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  padding: 0.6rem 0.9rem;
+  font: inherit;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tabs button[aria-selected="true"] { color: var(--cardinal); border-bottom-color: var(--cardinal); font-weight: 600; }
+.panel { padding-top: 0.9rem; }
+.empty { padding: 1.5rem; text-align: center; color: var(--muted); background: var(--paper); border: 1px dashed var(--line); border-radius: 10px; }
+
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.7rem;
+  padding: 1rem 1.1rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.card-main { min-width: 0; overflow-wrap: anywhere; }
+.card-side { text-align: right; min-width: 150px; }
+.price { font-size: 1.3rem; font-weight: 700; margin: 0; }
+.countdown { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--cardinal); }
+.pill { display: inline-block; margin: 0.3rem 0; padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+.pill-good { background: var(--good-bg); color: var(--good); }
+.pill-bad { background: var(--bad-bg); color: var(--bad); }
+.pill-neutral { background: #ececec; color: var(--muted); }
+
+/* ---------- settings ---------- */
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+.box { padding: 1.1rem 1.2rem; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+.balance { font-size: 2rem; font-weight: 700; margin: 0; }
+
+form { display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.8rem; }
+label { font-size: 0.9rem; font-weight: 600; margin-top: 0.4rem; }
+input[type="text"], input[type="email"], input[type="password"], input[type="number"] {
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #bdbdbd;
+  border-radius: 6px;
+  font: inherit;
+}
+input:focus-visible, button:focus-visible, a:focus-visible { outline: 3px solid var(--gold); outline-offset: 1px; }
+
+button[type="submit"], button.secondary, .button-link {
+  display: inline-block;
+  margin-top: 0.5rem;
+  padding: 0.55rem 1rem;
+  border: 1px solid var(--cardinal);
+  border-radius: 6px;
+  background: var(--cardinal);
+  color: #fff;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+button[type="submit"]:hover, .button-link:hover { background: var(--cardinal-dark); }
+button.secondary { background: var(--paper); color: var(--cardinal); }
+button:disabled { opacity: 0.55; cursor: wait; }
+.button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.link-button { background: none; border: none; padding: 0; color: var(--cardinal); font: inherit; text-decoration: underline; cursor: pointer; }
+
+.form-message { min-height: 1.3rem; font-size: 0.9rem; }
+.form-message.is-error { color: var(--bad); }
+.form-message.is-success { color: var(--good); }
+.page-error { max-width: 1040px; margin: 1.5rem auto; padding: 1rem; background: var(--bad-bg); color: var(--bad); border-radius: 8px; }
+
+@media (max-width: 600px) {
+  .card-side { text-align: left; }
+  .nav nav { display: none; }
+}

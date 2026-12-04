@@ -66,7 +66,7 @@ public class AuctionRoomService {
 
     public AuctionRoomService() {
         this(new ListingDAO(), new AuctionParticipantDAO(), new AuctionQueueDAO(),
-            new DbAuctionNotifier());
+            NotificationService.getInstance());
     }
 
     public AuctionRoomService(ListingDAO listings, AuctionParticipantDAO participants,
