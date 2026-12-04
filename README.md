@@ -123,6 +123,18 @@ and load `css/bell.css`, `js/api.js` and `js/notifications.js`. `js/api.js` also
 **Email** (password reset codes, notifications for offline users) prints to the Tomcat console unless `SMTP_HOST`, `SMTP_PORT`,
 `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM` are set as environment variables.
 
+**Who is logged in:** `LoginServlet` puts `userId` and `role` in the session, so call
+`requireUserId(req)` (401 for guests) or `currentUserId(req)` (null for guests). There is no
+separate guest object: a guest is a visitor with no session, and anything that needs an account
+answers 401. On the front end, `api()` in `js/api.js` sends a 401 to `login.html?returnTo=<this
+page>`, and any element with a `data-logout` attribute works as a Log out button.
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/login` `{username, password}` | Logs in. 401 "Invalid username or password" for a wrong password or unknown user (same message on purpose), 429 after 5 failures in 10 minutes |
+| `GET /api/login` | `{"loggedIn": false}`, or `loggedIn: true` with userId, username, names, role, verified |
+| `POST /api/logout` | Ends the session |
+
 **Git:** work on your own branch (`git checkout -b yourname/feature`) and open a pull request
 into `main`. Don't push straight to `main`.
 

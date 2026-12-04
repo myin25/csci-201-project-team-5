@@ -118,9 +118,9 @@ public abstract class BaseApiServlet extends HttpServlet {
         return userId;
     }
 
-    // TODO(model team): once model.User exists, add
-    //   protected User currentUser(HttpServletRequest req)
-    // returning the User that AuthFilter attaches as a request attribute (GuestUser for guests).
+    // A guest is simply a request with no "userId" in its session: LoginServlet puts it there,
+    // LogoutServlet removes it. Most endpoints only need the id. If you need the whole row
+    // (name, balance, verified), look it up: userDao.findById(requireUserId(req)).
 
     // ---------------------------------------------------------------- URL path helpers
 
