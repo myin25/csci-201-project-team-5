@@ -195,5 +195,5 @@ One person sets this up once, then shares the connection details privately (neve
 4. To test from your laptop, set those three as environment variables in your Tomcat run
    configuration (Run Configurations > Environment) and open `/api/health`. It should say
    `"database":"PostgreSQL"`.
-5. In Vercel, add the same three variables plus `PORT=8080` under Project > Settings >
+5. In Vercel, add the same three variables plus `PORT=8080` and `DB_POOL_SIZE=3` under Project > Settings >
    Environment Variables.
