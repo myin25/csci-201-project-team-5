@@ -17,6 +17,8 @@ import java.math.BigDecimal;
  *       balance elsewhere while this auction ran). The Transaction is FAILED and the tickets
  *       stay with the seller.</li>
  *   <li>{@code EXPIRED} - nobody bid. The tickets go back to the seller.</li>
+ *   <li>{@code CANCELLED} - an admin removed the listing while it was running. Nothing was
+ *       sold; the tickets go back to the seller.</li>
  *   <li>{@code SKIPPED} - the listing was already closed, so this run did nothing. Closing is
  *       therefore safe to re-run, which matters because the scheduler and a last-second bid can
  *       both reach the same listing.</li>
@@ -29,7 +31,7 @@ public record AuctionOutcome(
         int sellerId,
         BigDecimal amount) {
 
-    public enum Ending { SOLD, PAYMENT_FAILED, EXPIRED, SKIPPED }
+    public enum Ending { SOLD, PAYMENT_FAILED, EXPIRED, CANCELLED, SKIPPED }
 
     public static AuctionOutcome sold(int listingId, int winnerId, int sellerId, BigDecimal amount) {
         return new AuctionOutcome(Ending.SOLD, listingId, winnerId, sellerId, amount);
@@ -42,6 +44,11 @@ public record AuctionOutcome(
 
     public static AuctionOutcome expired(int listingId, int sellerId) {
         return new AuctionOutcome(Ending.EXPIRED, listingId, null, sellerId, null);
+    }
+
+    /** An admin removed the listing before it ended. */
+    public static AuctionOutcome cancelled(int listingId, int sellerId) {
+        return new AuctionOutcome(Ending.CANCELLED, listingId, null, sellerId, null);
     }
 
     public static AuctionOutcome skipped(int listingId) {

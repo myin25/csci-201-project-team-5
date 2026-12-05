@@ -24,6 +24,10 @@
 
 * { box-sizing: border-box; }
 
+/* The page hides banners with the hidden attribute. Without this, rules like .banner { display: grid }
+   win over it and every banner shows at once ("This auction is full", "Auction ended"...). */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   background: var(--page);
@@ -275,3 +279,33 @@ h2 { font-size: 1rem; margin: 0 0 0.5rem; }
 @media (prefers-reduced-motion: reduce) {
   .feed li.fresh { animation: none; }
 }
+
+/* ---------------------------------------------------------------- admin: remove listing */
+
+.admin-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px dashed var(--error);
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.admin-panel strong { margin-right: 0.4rem; color: var(--error); }
+.admin-actions { display: flex; gap: 0.5rem; }
+
+.admin-panel button {
+  font: inherit;
+  font-weight: 600;
+  padding: 0.45rem 1rem;
+  border-radius: 0.4rem;
+  cursor: pointer;
+}
+
+.admin-panel button.danger { border: none; background: var(--error); color: #fff; }
+.admin-panel button.plain { border: 1px solid var(--line); background: #fff; color: var(--ink); }
+.admin-panel button:disabled { opacity: 0.55; cursor: not-allowed; }
+.admin-panel .error { flex-basis: 100%; margin: 0; }

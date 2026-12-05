@@ -6,7 +6,7 @@
 const PAGES = {
   login: 'login.html',
   signup: 'signup.html',
-  marketplace: 'index.html',
+  marketplace: 'marketplace.html',
   listing: (listingId) => 'auction.html?listing=' + encodeURIComponent(listingId),
 };
 
