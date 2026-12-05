@@ -13,6 +13,8 @@ async function openAuction(viewer = {}) {
   const intervals = new Map();
   const timeouts = new Map();
   let nextTimer = 0;
+  let now = Date.now();
+  let bids = [];
   let snapshot = { currentPrice: '50.00', startingPrice: '50.00', minimumBid: '50.00',
     secondsLeft: 60, status: 'ACTIVE', active: true, admitted: true, ...viewer };
   let socket;
@@ -30,15 +32,20 @@ async function openAuction(viewer = {}) {
       children: [],
       addEventListener(name, handler) { this[name] = handler; },
       appendChild(child) { this.children.push(child); },
-      insertBefore(child) { this.children.unshift(child); },
+      insertBefore(child, next) {
+        const position = next ? this.children.indexOf(next) : this.children.length;
+        this.children.splice(position, 0, child);
+      },
     };
   }
   runInNewContext(readFileSync(join(__dirname, '../../main/webapp/js/auction.js'), 'utf8'), {
     URLSearchParams,
+    Date: class extends Date { static now() { return now; } },
     WebSocket,
     navigator: { sendBeacon: url => beacons.push(url) },
     document: {
       createElement: element,
+      addEventListener(name, handler) { events.set(name, handler); },
       getElementById(id) {
         if (!nodes.has(id)) {
           nodes.set(id, element());
@@ -69,7 +76,7 @@ async function openAuction(viewer = {}) {
       return { ok: true, async json() {
         return url.startsWith('api/auctions/')
           ? snapshot
-          : { bids: [] };
+          : { bids };
       } };
     },
     console,
@@ -78,6 +85,8 @@ async function openAuction(viewer = {}) {
   return {
     nodes, fetches, socket, events, beacons, intervals, timeouts,
     changeSnapshot(changes) { snapshot = { ...snapshot, ...changes }; },
+    changeHistory(history) { bids = history; },
+    advanceTime(ms) { now += ms; },
   };
 }
 
@@ -159,12 +168,35 @@ test('the waiting page picks up a promotion without a WebSocket message', async 
   page.socket.onopen();
   page.changeSnapshot({ admitted: true, queuePosition: 0, queueLength: 2 });
 
-  const check = [...page.intervals.values()].find(timer => timer.delay === 20000);
+  page.advanceTime(20000);
+  const check = [...page.intervals.values()].find(timer => timer.delay === 5000);
   check.callback();
   await new Promise(setImmediate);
 
   assert.equal(page.nodes.get('queue-banner').hidden, true);
   assert.equal(page.nodes.get('bid-button').disabled, false);
+});
+
+test('a connected viewer catches up on bids accepted by a different server', async () => {
+  const page = await openAuction();
+  page.socket.onopen();
+  page.changeSnapshot({ currentPrice: '65.00', highestBidderId: 9, secondsLeft: 170 });
+  page.changeHistory([{ amount: '65.00', bidderId: 9 }, { amount: '55.00', bidderId: 4 }]);
+  const check = [...page.intervals.values()].find(timer => timer.delay === 5000);
+  check.callback();
+  await new Promise(setImmediate);
+
+  assert.ok(page.fetches.includes('api/auctions/1?view=summary'));
+  assert.equal(page.nodes.get('connection').textContent, 'Live');
+  assert.equal(page.nodes.get('price').textContent, '$65.00');
+  assert.equal(page.nodes.get('leader').textContent, 'Highest bid by user #9.');
+  assert.equal(page.nodes.get('countdown').textContent, '2:50');
+  assert.deepEqual(page.nodes.get('feed').children.map(row => row.dataset.price), ['65.00', '55.00']);
+
+  page.socket.onmessage({ data: JSON.stringify({
+    type: 'BID_PLACED', currentPrice: '65.00', highestBidderId: 9, secondsLeft: 168,
+  }) });
+  assert.equal(page.nodes.get('feed').children.length, 2);
 });
 
 test('confirmed admin removal ends the auction and disconnects its socket', async () => {

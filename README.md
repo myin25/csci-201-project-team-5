@@ -77,7 +77,8 @@ For the two-browser bidding test, log in as `hecuba` in one browser and `travele
 ## The live auction (bidding lifecycle)
 
 Open a listing's auction at `/auction.html?listing=42`. The page gets its first state over
-HTTP, then opens a WebSocket and from that point only reacts to what the server pushes.
+HTTP, then opens a WebSocket. A small status check every five seconds catches updates from
+other server instances while the page is visible.
 
 | Endpoint | What it does |
 | --- | --- |

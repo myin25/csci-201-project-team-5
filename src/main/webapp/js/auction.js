@@ -1,10 +1,8 @@
 /*
  * The live auction page.
  *
- * One WebSocket drives everything. The page loads its first state over HTTP so it can render
- * before the socket is up, then opens ws://.../ws/auctions/{id} and from that point on only
- * reacts to pushed messages: a new bid, an extended end time, a queue position, the final
- * result. Nothing polls.
+ * WebSocket updates arrive immediately from the server this browser is connected to.
+ * The page also checks the shared auction state for updates from other servers.
  *
  * Three things here are less obvious than they look, and each has a comment where it happens:
  *   - the countdown runs off a server-sent "seconds left", not off the browser clock
@@ -83,11 +81,13 @@
   };
 
   var FEED_LIMIT = 40;
+  var SUMMARY_INTERVAL_MS = 5000;
 
   // ---------------------------------------------------------------- first paint over HTTP
 
-  function fetchAuction() {
-    return fetch('api/auctions/' + listingId, { credentials: 'same-origin', cache: 'no-store' });
+  function fetchAuction(summaryOnly) {
+    var url = 'api/auctions/' + listingId + (summaryOnly ? '?view=summary' : '');
+    return fetch(url, { credentials: 'same-origin', cache: 'no-store' });
   }
 
   fetchAuction()
@@ -145,16 +145,16 @@
       console.error(err);
     });
 
-  /** The bids already placed, so the feed is not empty on arrival. */
+  /** Add recent bids, including any missed while watching on another server. */
   function loadHistory() {
-    fetch('api/bids?listingId=' + listingId, { credentials: 'same-origin' })
+    fetch('api/bids?listingId=' + listingId, { credentials: 'same-origin', cache: 'no-store' })
       .then(function (res) { return res.ok ? res.json() : { bids: [] }; })
       .then(function (data) {
         (data.bids || []).forEach(function (bid) {
           addFeedRow(bid.amount, bid.bidderId, bid.createdAt, false);
           state.bidderIds.add(bid.bidderId);
         });
-        state.bidderCount = data.bidderCount || 0;
+        state.bidderCount = Math.max(state.bidderCount, data.bidderCount || 0);
         setBidders(Math.max(state.bidderIds.size, state.bidderCount));
       })
       .catch(function () { /* The feed is a nicety; the price and clock matter more. */ });
@@ -223,20 +223,25 @@
   }
 
   function startStatusChecks() {
+    var lastFullCheck = Date.now();
     state.refreshTimer = window.setInterval(function () {
-      if (!state.connected || (!state.bidBlockReason && !state.admitted) || state.secondsLeft === 0) {
-        refreshAuction();
+      if (document.hidden) { return; }
+      var now = Date.now();
+      var needsSeatCheck = !state.connected || (!state.bidBlockReason && !state.admitted);
+      var full = needsSeatCheck && now - lastFullCheck >= state.heartbeatSeconds * 1000;
+      if (full) {
+        lastFullCheck = now;
       }
-    }, state.heartbeatSeconds * 1000);
+      refreshAuction(!full);
+    }, SUMMARY_INTERVAL_MS);
   }
 
-  // Queue changes can happen on another server. A fresh snapshot also covers missed endings.
-  async function refreshAuction() {
+  async function refreshAuction(summaryOnly) {
     if (state.endedLocally || state.refreshing) { return; }
     state.refreshing = true;
     var seatVersion = state.seatVersion;
     try {
-      var response = await fetchAuction();
+      var response = await fetchAuction(summaryOnly);
       if (state.endedLocally || !state.refreshTimer) { return; }
       if (response.status === 404) {
         showEnded('This auction is no longer available.');
@@ -245,11 +250,16 @@
       if (!response.ok) { return; }
       var data = await response.json();
       if (state.endedLocally || !state.refreshTimer) { return; }
+      var priorPrice = state.currentPrice;
+      var hadBid = state.hasBid;
       if (setPrice(data.currentPrice, data.highestBidderId, data.isHighestBidder)) {
         setSecondsLeft(data.secondsLeft);
+        if (state.hasBid && (!hadBid || state.currentPrice > priorPrice)) {
+          loadHistory();
+        }
       }
       if (data.status !== 'ACTIVE' || !data.active) {
-        showEnded('This auction has ended.');
+        showEnded(data.status === 'CANCELLED' ? 'An admin removed this listing.' : 'This auction has ended.');
         return;
       }
       if (seatVersion === state.seatVersion && typeof data.admitted === 'boolean'
@@ -543,8 +553,12 @@
   }
 
   function addFeedRow(amount, bidderId, isoTime, fresh) {
+    var price = Number(amount);
+    var rows = Array.from(el.feed.children);
+    if (rows.some(function (row) { return Number(row.dataset.price) === price; })) { return; }
     el.feedEmpty.hidden = true;
     var row = document.createElement('li');
+    row.dataset.price = amount;
     if (fresh) { row.className = 'fresh'; }
 
     var who = document.createElement('span');
@@ -561,13 +575,9 @@
     row.appendChild(who);
     row.appendChild(when);
     row.appendChild(value);
-    // A live bid goes on top. History arrives newest-first already, so appending it keeps that
-    // order instead of reversing it.
-    if (fresh) {
-      el.feed.insertBefore(row, el.feed.firstChild);
-    } else {
-      el.feed.appendChild(row);
-    }
+    // Bid amounts increase strictly, so sorting by price keeps delayed updates in order.
+    var next = rows.find(function (item) { return Number(item.dataset.price) < price; });
+    el.feed.insertBefore(row, next || null);
 
     // A busy auction would otherwise grow the list without limit.
     while (el.feed.children.length > FEED_LIMIT) {
@@ -663,6 +673,9 @@
 
   // Close this tab's socket. The account keeps its seat while another tab sends heartbeats.
   window.addEventListener('pagehide', disconnect);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && state.refreshTimer !== null) { refreshAuction(); }
+  });
   window.addEventListener('pageshow', function (event) {
     if (event.persisted && !state.endedLocally) {
       connect();
