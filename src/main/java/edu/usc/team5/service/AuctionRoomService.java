@@ -20,6 +20,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Who is allowed to bid in an auction, and who is waiting for a turn.
@@ -44,6 +46,8 @@ import java.util.Set;
  * admits whoever is next.
  */
 public class AuctionRoomService {
+
+    private static final Logger LOG = Logger.getLogger(AuctionRoomService.class.getName());
 
     /** Most bidders one auction holds at a time. The 101st arrival goes into the queue. */
     public static final int MAX_PARTICIPANTS = 100;
@@ -155,7 +159,13 @@ public class AuctionRoomService {
         List<int[]> idle = participants.findIdle(cutoff, SWEEP_BATCH);
         List<Admission> admitted = new ArrayList<>();
         for (int[] pair : idle) {
-            leave(pair[0], pair[1]).ifPresent(admitted::add);
+            try {
+                leave(pair[0], pair[1]).ifPresent(admitted::add);
+            } catch (SQLException | RuntimeException e) {
+                // One seat that cannot be freed must not stop the rest of the sweep.
+                LOG.log(Level.WARNING, "Could not free idle seat: listing " + pair[0]
+                    + ", user " + pair[1], e);
+            }
         }
         return admitted;
     }

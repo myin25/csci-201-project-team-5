@@ -66,8 +66,22 @@ public abstract class BaseApiServlet extends HttpServlet {
 
     // ---------------------------------------------------------------- JSON in / out
 
-    /** Parses the request body into {@code type}. Sends 400 if the body is missing or not JSON. */
+    /**
+     * Parses the request body into {@code type}. Sends 415 unless the request says it is JSON,
+     * and 400 if the body is missing or not JSON.
+     *
+     * The Content-Type check stops cross-site request forgery: another website can make a
+     * visitor's browser submit an HTML form to us with their login cookie, but a form can only
+     * send text/plain or form encodings. Sending application/json from another site needs a
+     * CORS preflight, which we never approve. Our own pages always send application/json.
+     */
     protected <T> T readJson(HttpServletRequest req, Class<T> type) throws IOException {
+        String contentType = req.getContentType();
+        if (contentType == null
+                || !contentType.toLowerCase(java.util.Locale.ROOT).startsWith("application/json")) {
+            throw new ApiException(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE,
+                "Send the request as application/json");
+        }
         T value = Json.fromJson(req.getReader(), type);
         if (value == null) {
             throw new ApiException(HttpServletResponse.SC_BAD_REQUEST, "Request body is required");
