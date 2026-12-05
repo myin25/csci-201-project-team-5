@@ -393,11 +393,16 @@
     }
 
     el.queue.hidden = false;
-    el.queueHeadline.textContent = 'This auction is full.';
-    el.queueDetail.textContent = position > 0
-      ? 'You are number ' + position + ' of ' + queueLength
-        + ' waiting. You can bid as soon as a spot opens up.'
-      : 'You are watching. Log in and join to take a spot when one opens up.';
+    // A queue position means the 100 seats are taken. No position means a guest, who the
+    // server sends as "waiting at 0"; telling them the auction is full would be wrong.
+    if (position > 0) {
+      el.queueHeadline.textContent = 'This auction is full.';
+      el.queueDetail.textContent = 'You are number ' + position + ' of ' + queueLength
+        + ' waiting. You can bid as soon as a spot opens up.';
+    } else {
+      el.queueHeadline.textContent = 'You are watching.';
+      el.queueDetail.textContent = 'Log in to take a seat and place bids.';
+    }
     lockBidding(null);
   }
 

@@ -90,7 +90,7 @@ public final class Fakes {
         public Optional<User> findByUsername(String username) throws SQLException {
             check();
             for (User user : users.values()) {
-                if (user.username().equals(username)) {
+                if (user.username().equalsIgnoreCase(username)) { // same as the real LOWER() lookup
                     return Optional.of(user);
                 }
             }

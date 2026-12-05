@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tomcat settings for this app.
+
+  SameSite=Lax on the login cookie (JSESSIONID): the browser stops sending it on requests
+  that another website starts in the background (form posts, fetch, WebSocket), so another
+  site cannot act as a logged-in user. Following a normal link to our site still keeps you
+  logged in.
+-->
+<Context>
+    <CookieProcessor className="org.apache.tomcat.util.http.Rfc6265CookieProcessor"
+                     sameSiteCookies="lax"/>
+</Context>

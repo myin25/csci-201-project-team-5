@@ -69,6 +69,7 @@ class EventServletTest {
         when(req.getMethod()).thenReturn(method);
         when(req.getPathInfo()).thenReturn(pathInfo);
         when(req.getRequestURI()).thenReturn("/api/events" + (pathInfo == null ? "" : pathInfo));
+        when(req.getContentType()).thenReturn("application/json");
         when(req.getReader()).thenReturn(new BufferedReader(new StringReader(body)));
         if (userId != null) {
             HttpSession session = mock(HttpSession.class);

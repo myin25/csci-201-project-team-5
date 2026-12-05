@@ -86,6 +86,19 @@ class AccountServiceTest {
     }
 
     @Test
+    void someoneElsesNameInDifferentCaseIsStillTaken() {
+        users.add("dmitrii", "Password1", "0.00");
+        assertEquals(409, rejected(() -> service.changeUsername(tommy, "Dmitrii")).getStatus());
+        assertEquals("tommy", users.get(tommy).username());
+    }
+
+    @Test
+    void changingOnlyTheCaseOfYourOwnNameIsAllowed() throws Exception {
+        service.changeUsername(tommy, "Tommy");
+        assertEquals("Tommy", users.get(tommy).username());
+    }
+
+    @Test
     void changeUsernameToYourOwnCurrentNameIsAllowed() throws Exception {
         service.changeUsername(tommy, "tommy");
         assertEquals("tommy", users.get(tommy).username());

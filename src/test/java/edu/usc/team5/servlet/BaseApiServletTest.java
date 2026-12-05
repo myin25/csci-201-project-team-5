@@ -2,6 +2,7 @@ package edu.usc.team5.servlet;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.Test;
 
 import java.io.BufferedReader;
@@ -48,6 +49,7 @@ class BaseApiServletTest {
         when(req.getMethod()).thenReturn(method);
         when(req.getPathInfo()).thenReturn(pathInfo);
         when(req.getRequestURI()).thenReturn("/api/test" + (pathInfo == null ? "" : pathInfo));
+        when(req.getContentType()).thenReturn("application/json");
         when(req.getReader()).thenReturn(new BufferedReader(new StringReader(body)));
         return req;
     }
@@ -66,6 +68,37 @@ class BaseApiServletTest {
         new EchoServlet().service(request("POST", "/7", "{\"msg\":\"hi\"}"), res);
         verify(res).setStatus(401);
         assertEquals("{\"error\":\"Please log in first\"}", out.toString());
+    }
+
+    /** A form posted from another website arrives as text/plain or form data: refuse it. */
+    @Test
+    void bodyThatIsNotJsonContentTypeGets415() throws Exception {
+        for (String type : new String[] { "text/plain", "application/x-www-form-urlencoded", null }) {
+            out.getBuffer().setLength(0);
+            HttpServletResponse res = response();
+            HttpServletRequest req = loggedIn(request("POST", "/7", "{\"msg\":\"hi\"}"));
+            when(req.getContentType()).thenReturn(type);
+            new EchoServlet().service(req, res);
+            verify(res).setStatus(415);
+            assertEquals("{\"error\":\"Send the request as application/json\"}", out.toString());
+        }
+    }
+
+    @Test
+    void jsonWithACharsetIsAccepted() throws Exception {
+        HttpServletResponse res = response();
+        HttpServletRequest req = loggedIn(request("POST", "/7", "{\"msg\":\"hi\"}"));
+        when(req.getContentType()).thenReturn("application/json; charset=UTF-8");
+        new EchoServlet().service(req, res);
+        verify(res).setStatus(201);
+    }
+
+    private static HttpServletRequest loggedIn(HttpServletRequest req) {
+        HttpSession session = mock(HttpSession.class);
+        when(session.getAttribute(BaseApiServlet.SESSION_USER_ID)).thenReturn(3);
+        when(req.getSession(false)).thenReturn(session);
+        when(req.getSession()).thenReturn(session);
+        return req;
     }
 
     @Test
