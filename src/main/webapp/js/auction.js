@@ -489,11 +489,14 @@
     }
 
     el.queue.hidden = false;
-    el.queueHeadline.textContent = position > 0 ? 'This auction is full.' : 'Waiting for a bidding seat.';
-    el.queueDetail.textContent = position > 0
-      ? 'You are number ' + position + ' of ' + queueLength
-        + ' waiting. You can bid as soon as a spot opens up.'
-      : 'You can watch the auction while waiting for a seat.';
+    if (position > 0) {
+      el.queueHeadline.textContent = 'This auction is full.';
+      el.queueDetail.textContent = 'You are number ' + position + ' of ' + queueLength
+        + ' waiting. You can bid as soon as a spot opens up.';
+    } else {
+      el.queueHeadline.textContent = 'Waiting for a bidding seat.';
+      el.queueDetail.textContent = 'You can watch the auction while waiting for a seat.';
+    }
     lockBidding(null);
   }
 

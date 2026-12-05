@@ -51,8 +51,13 @@ public class UserDAO extends BaseDAO<User> {
         }
     }
 
+    /**
+     * Finds a user ignoring upper/lower case, so "Tommy" and "tommy" are the same account.
+     * MySQL compares this way on its own, but Postgres (production) does not, so it is spelled
+     * out with LOWER() to behave the same on both.
+     */
     public Optional<User> findByUsername(Connection conn, String username) throws SQLException {
-        return queryOne(conn, "SELECT * FROM Users WHERE username = ?", username);
+        return queryOne(conn, "SELECT * FROM Users WHERE LOWER(username) = LOWER(?)", username);
     }
 
     /** Email match ignores upper and lower case. */

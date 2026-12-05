@@ -93,6 +93,32 @@ class AuctionCloserServiceTest {
         Clock.reset();
     }
 
+    @Test
+    @DisplayName("One listing that fails to close does not stop the others")
+    void oneFailingListingDoesNotBlockTheRest() throws SQLException {
+        when(listings.findDueForClosing(any(), anyInt())).thenReturn(List.of(1, 2, 3));
+        AuctionCloserService failsOnOne = new AuctionCloserService(listings, bids, balances,
+                tickets, transactions, rooms, notifier) {
+            @Override
+            public AuctionOutcome closeListing(int listingId) throws SQLException {
+                if (listingId == 1) {
+                    throw new SQLException("deadlock detected", "40P01");
+                }
+                return AuctionOutcome.expired(listingId, SELLER);
+            }
+        };
+        java.util.logging.Logger log =
+            java.util.logging.Logger.getLogger(AuctionCloserService.class.getName());
+        java.util.logging.Level before = log.getLevel();
+        log.setLevel(java.util.logging.Level.OFF); // keep the expected error out of test output
+        try {
+            List<AuctionOutcome> closed = failsOnOne.closeDueAuctions();
+            assertEquals(List.of(2, 3), closed.stream().map(AuctionOutcome::listingId).toList());
+        } finally {
+            log.setLevel(before);
+        }
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private Listing ended(Integer leaderId, String currentPrice, ListingStatus status) {
@@ -115,24 +141,6 @@ class AuctionCloserServiceTest {
         verify(tickets).returnToSeller(conn, LISTING, SELLER);
         verify(notifier).bundleExpired(conn, WINNER, LISTING);
         verifyNoInteractions(transactions, balances);
-    }
-
-    @Test
-    void closingContinuesAfterOneListingFails() throws SQLException {
-        when(listings.findDueForClosing(NOW, 100)).thenReturn(List.of(LISTING, LISTING + 1));
-        AuctionOutcome closed = AuctionOutcome.expired(LISTING + 1, SELLER);
-        AuctionCloserService batch = new AuctionCloserService(listings, bids, balances, tickets,
-                transactions, rooms, notifier) {
-            @Override
-            public AuctionOutcome closeListing(int listingId) throws SQLException {
-                if (listingId == LISTING) {
-                    throw new SQLException("First listing failed");
-                }
-                return closed;
-            }
-        };
-
-        assertEquals(List.of(closed), batch.closeDueAuctions());
     }
 
     @Test

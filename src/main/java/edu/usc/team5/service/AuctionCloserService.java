@@ -56,6 +56,7 @@ import java.util.logging.Logger;
  * container.
  */
 public class AuctionCloserService {
+
     private static final Logger LOG = Logger.getLogger(AuctionCloserService.class.getName());
 
     /** How many auctions one sweep settles, so a backlog cannot hold locks for minutes. */
@@ -104,7 +105,10 @@ public class AuctionCloserService {
                     outcomes.add(outcome);
                 }
             } catch (SQLException | RuntimeException e) {
-                LOG.log(Level.WARNING, "Could not close auction " + listingId + "; will retry", e);
+                // Log and move on. Without this, a listing that keeps failing would come up
+                // first on every sweep (they are ordered by end time) and block every auction
+                // behind it from ever closing.
+                LOG.log(Level.SEVERE, "Could not close listing " + listingId + "; will retry", e);
             }
         }
         return outcomes;

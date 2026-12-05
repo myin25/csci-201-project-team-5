@@ -22,6 +22,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Who is allowed to bid in an auction, and who is waiting for a turn.
@@ -46,6 +48,8 @@ import java.util.Set;
  * admits whoever is next.
  */
 public class AuctionRoomService {
+
+    private static final Logger LOG = Logger.getLogger(AuctionRoomService.class.getName());
 
     /** Most bidders one auction holds at a time. The 101st arrival goes into the queue. */
     public static final int MAX_PARTICIPANTS = 100;
@@ -161,18 +165,28 @@ public class AuctionRoomService {
     public List<Admission> sweepIdleSeats() throws SQLException {
         Instant cutoff = Clock.now().minus(IDLE_TIMEOUT);
         for (int listingId : queue.findListingsWithIdleWaiters(cutoff, SWEEP_BATCH)) {
-            Db.inTransaction(conn -> {
-                listings.findForUpdate(conn, listingId);
-                return queue.expireWaiting(conn, listingId, cutoff);
-            });
+            try {
+                Db.inTransaction(conn -> {
+                    listings.findForUpdate(conn, listingId);
+                    return queue.expireWaiting(conn, listingId, cutoff);
+                });
+            } catch (SQLException | RuntimeException e) {
+                LOG.log(Level.WARNING, "Could not clear idle waiters: listing " + listingId, e);
+            }
         }
         List<int[]> idle = participants.findIdle(cutoff, SWEEP_BATCH);
         List<Admission> admitted = new ArrayList<>();
         for (int[] pair : idle) {
-            Db.inTransaction(conn -> {
-                listings.findForUpdate(conn, pair[0]);
-                return expireSeatLocked(conn, pair[0], pair[1], cutoff);
-            }).ifPresent(admitted::add);
+            try {
+                Db.inTransaction(conn -> {
+                    listings.findForUpdate(conn, pair[0]);
+                    return expireSeatLocked(conn, pair[0], pair[1], cutoff);
+                }).ifPresent(admitted::add);
+            } catch (SQLException | RuntimeException e) {
+                // One seat that cannot be freed must not stop the rest of the sweep.
+                LOG.log(Level.WARNING, "Could not free idle seat: listing " + pair[0]
+                    + ", user " + pair[1], e);
+            }
         }
         return admitted;
     }

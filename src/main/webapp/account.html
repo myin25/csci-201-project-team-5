@@ -16,7 +16,8 @@
     <nav>
       <a href="marketplace.html">Marketplace</a>
       <a href="account.html" aria-current="page">My Dashboard</a>
-      <a href="login.html" data-logout>Log out</a>
+      <a id="account-signin" href="login.html?returnTo=account.html">Sign in</a>
+      <a id="account-logout" href="login.html" data-logout hidden>Log out</a>
     </nav>
     <div id="notification-bell"></div>
   </header>
@@ -24,6 +25,8 @@
   <p id="logout-error" class="page-error" role="alert" hidden></p>
 
   <p id="page-error" class="page-error" role="alert" hidden></p>
+  <p id="page-loading" class="narrow" role="status">Checking your sign-in...</p>
+  <noscript><p class="narrow">Enable JavaScript to use your dashboard.</p></noscript>
 
   <main id="page" hidden>
 

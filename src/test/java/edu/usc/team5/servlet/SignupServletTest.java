@@ -20,6 +20,7 @@ class SignupServletTest {
     void send(String path, String body) throws Exception {
         when(req.getMethod()).thenReturn("POST");
         when(req.getPathInfo()).thenReturn(path);
+        when(req.getContentType()).thenReturn("application/json");
         when(req.getReader()).thenReturn(new BufferedReader(new StringReader(body)));
         when(req.getSession(true)).thenReturn(session);
         when(res.getWriter()).thenReturn(new PrintWriter(output));
