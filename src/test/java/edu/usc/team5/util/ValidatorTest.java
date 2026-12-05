@@ -59,7 +59,7 @@ class ValidatorTest {
     @Test
     void quantityAndSeat() {
         assertTrue(Validator.isValidQuantity(1));
-        assertTrue(Validator.isValidQuantity(10));
+        assertFalse(Validator.isValidQuantity(2));
         assertFalse(Validator.isValidQuantity(0));
         assertFalse(Validator.isValidQuantity(11));
         assertTrue(Validator.isValidSeatField("12A"));

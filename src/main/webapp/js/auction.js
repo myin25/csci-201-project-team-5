@@ -58,6 +58,8 @@
     admitted: false,
     bidBlockReason: null,
     minimumBid: null,
+    currentPrice: null,
+    hasBid: false,
     // Distinct bidder ids seen on this page, plus the count the server reported at load, so
     // "N bidders" matches the server's COUNT(DISTINCT bidder_id).
     bidderIds: new Set(),
@@ -95,6 +97,9 @@
 
       if (data.status !== 'ACTIVE' || !data.active) {
         showEnded('This auction has already ended.');
+      } else if (data.quantity > 1) {
+        state.bidBlockReason = 'This listing contains multiple tickets and cannot accept bids.';
+        lockBidding(state.bidBlockReason);
       } else if (data.isSeller) {
         // The server rejects a seller bidding on their own listing. Saying so up front is
         // kinder than letting them type an amount and be refused.
@@ -212,8 +217,9 @@
   function handle(message) {
     switch (message.type) {
       case 'STATE':
-        setPrice(message.currentPrice, message.highestBidderId);
-        setSecondsLeft(message.secondsLeft);
+        if (setPrice(message.currentPrice, message.highestBidderId)) {
+          setSecondsLeft(message.secondsLeft);
+        }
         setWatchers(message.watchers);
         if (typeof message.admitted === 'boolean') {
           setSeat(message.admitted, message.queuePosition, message.queueLength);
@@ -221,7 +227,7 @@
         break;
 
       case 'BID_PLACED':
-        setPrice(message.currentPrice, message.highestBidderId);
+        if (!setPrice(message.currentPrice, message.highestBidderId)) { break; }
         setSecondsLeft(message.secondsLeft);
         addFeedRow(message.currentPrice, message.highestBidderId, null, true);
         countBidder(message.highestBidderId);
@@ -298,9 +304,10 @@
           showError(result.body.error || 'That bid was not accepted.');
           return;
         }
-        setPrice(result.body.currentPrice, null, true);
-        setSecondsLeft(result.body.secondsLeft);
-        el.extended.hidden = !result.body.extended;
+        if (setPrice(result.body.currentPrice, null, true)) {
+          setSecondsLeft(result.body.secondsLeft);
+          el.extended.hidden = !result.body.extended;
+        }
       })
       .catch(function () { showError('We could not reach the server. Try again.'); })
       .then(function () {
@@ -358,9 +365,18 @@
   // ---------------------------------------------------------------- rendering
 
   function setPrice(amount, leaderId, isMine) {
-    if (amount === null || amount === undefined) { return; }
+    if (state.endedLocally || amount === null || amount === undefined) { return false; }
+    var price = Number(amount);
+    var hasBid = !!(leaderId || isMine);
+    // Accepted prices only rise. The first bid can match the starting price.
+    if (state.currentPrice !== null
+        && (price < state.currentPrice || (price === state.currentPrice && state.hasBid && !hasBid))) {
+      return false;
+    }
+    state.currentPrice = price;
+    state.hasBid = hasBid;
     el.price.textContent = '$' + amount;
-    state.minimumBid = leaderId || isMine ? nextCent(amount) : Number(amount).toFixed(2);
+    state.minimumBid = hasBid ? nextCent(amount) : price.toFixed(2);
     el.hint.textContent = state.bidBlockReason || 'Next bid must be at least $' + state.minimumBid + '.';
     if (isMine) {
       el.leader.textContent = 'You are the highest bidder.';
@@ -369,6 +385,7 @@
     } else {
       el.leader.textContent = 'No bids yet.';
     }
+    return true;
   }
 
   /** "55.50" becomes "55.51". Done on strings so no cent is lost to floating point. */

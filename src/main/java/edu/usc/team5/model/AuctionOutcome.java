@@ -15,7 +15,7 @@ import java.math.BigDecimal;
  *   <li>{@code PAYMENT_FAILED} - there were bids, but the winner could not pay (they spent the
  *       balance elsewhere while this auction ran). The Transaction is FAILED and the tickets
  *       stay with the seller.</li>
- *   <li>{@code EXPIRED} - nobody bid. The tickets go back to the seller.</li>
+ *   <li>{@code EXPIRED} - the auction ended without a sale. The tickets go back to the seller.</li>
  *   <li>{@code DUPLICATE_TICKET} - the highest bidder already owns a ticket for the game.</li>
  *   <li>{@code SKIPPED} - the listing was already closed, so this run did nothing. Closing is
  *       therefore safe to re-run, which matters because the scheduler and a last-second bid can

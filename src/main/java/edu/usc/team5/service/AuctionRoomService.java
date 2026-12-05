@@ -11,6 +11,7 @@ import edu.usc.team5.model.QueueStatus;
 import edu.usc.team5.servlet.ApiException;
 import edu.usc.team5.util.Clock;
 import edu.usc.team5.util.Db;
+import edu.usc.team5.util.Validator;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -97,7 +98,8 @@ public class AuctionRoomService {
     public AuctionSeat join(int listingId, int userId) throws SQLException {
         return Db.inTransaction(conn -> {
             Listing listing = lockRunningAuction(conn, listingId);
-            if (listing.getSellerId() == userId || !users.isVerified(conn, userId)) {
+            if (!Validator.isValidQuantity(listing.getQuantity()) || listing.getSellerId() == userId
+                    || !users.isVerified(conn, userId)) {
                 return AuctionSeat.waiting(0, 0);
             }
             return joinLocked(conn, listing.getListingId(), userId);
@@ -235,7 +237,8 @@ public class AuctionRoomService {
      */
     private Optional<Admission> admitNext(Connection conn, int listingId) throws SQLException {
         Optional<Listing> listing = listings.findForUpdate(conn, listingId);
-        if (listing.isEmpty() || !isOpen(conn, listing.get())) {
+        if (listing.isEmpty() || !isOpen(conn, listing.get())
+                || !Validator.isValidQuantity(listing.get().getQuantity())) {
             return Optional.empty();
         }
         if (participants.count(conn, listingId) >= MAX_PARTICIPANTS) {

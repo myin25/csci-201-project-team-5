@@ -107,7 +107,7 @@ class BidServiceTest {
     private Listing listing(String currentPrice, Integer leaderId, Instant endTime,
                             ListingStatus status) {
         BigDecimal price = new BigDecimal(currentPrice);
-        return new Listing(LISTING, SELLER, GAME, "12B", "4", 2, new BigDecimal("50.00"), price,
+        return new Listing(LISTING, SELLER, GAME, "12B", "4", 1, new BigDecimal("50.00"), price,
             leaderId, NOW.minus(Duration.ofHours(1)), endTime, status);
     }
 
@@ -119,6 +119,16 @@ class BidServiceTest {
 
     private BidResult bid(String amount) throws SQLException {
         return service.placeBidLocked(conn, BIDDER, LISTING, new BigDecimal(amount));
+    }
+
+    @Test
+    void legacyBundleCannotAcceptMoreBids() throws SQLException {
+        when(listings.findForUpdate(conn, LISTING)).thenReturn(Optional.of(
+            new Listing(LISTING, SELLER, GAME, "12B", "4", 2, new BigDecimal("50.00"),
+                new BigDecimal("50.00"), null, NOW, NOW.plusSeconds(60), ListingStatus.ACTIVE)));
+
+        assertSame(BidRejection.INVALID_LISTING_QUANTITY, bid("50.00").rejection());
+        verify(bids, never()).save(any(), any());
     }
 
     // ---------------------------------------------------------------- accepted

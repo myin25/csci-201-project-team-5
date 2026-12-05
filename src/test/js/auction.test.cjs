@@ -19,14 +19,24 @@ async function openAuction(viewer = {}) {
     send(message) { this.sent.push(JSON.parse(message)); }
     close() { this.closed = true; }
   }
+  function element() {
+    return {
+      dataset: {},
+      children: [],
+      addEventListener(name, handler) { this[name] = handler; },
+      appendChild(child) { this.children.push(child); },
+      insertBefore(child) { this.children.unshift(child); },
+    };
+  }
   runInNewContext(readFileSync(join(__dirname, '../../main/webapp/js/auction.js'), 'utf8'), {
     URLSearchParams,
     WebSocket,
     navigator: { sendBeacon: url => beacons.push(url) },
     document: {
+      createElement: element,
       getElementById(id) {
         if (!nodes.has(id)) {
-          nodes.set(id, { dataset: {}, addEventListener(name, handler) { this[name] = handler; } });
+          nodes.set(id, element());
         }
         return nodes.get(id);
       },
@@ -34,6 +44,7 @@ async function openAuction(viewer = {}) {
     window: {
       location: { search: '?listing=1', protocol: 'http:', host: 'localhost', pathname: '/auction.html' },
       setInterval() { return 1; },
+      clearInterval() {},
       addEventListener(name, handler) { events.set(name, handler); },
     },
     async fetch(url) {
@@ -89,4 +100,23 @@ test('closing a tab closes its socket without leaving the account’s queue or s
 
   assert.equal(socket.closed, true);
   assert.deepEqual(beacons, []);
+});
+
+test('a late bid event or snapshot cannot roll back the displayed auction', async () => {
+  const { nodes, socket } = await openAuction();
+  const send = message => socket.onmessage({ data: JSON.stringify(message) });
+  send({ type: 'BID_PLACED', currentPrice: '60.00', highestBidderId: 7, secondsLeft: 180 });
+  send({ type: 'BID_PLACED', currentPrice: '55.00', highestBidderId: 4, secondsLeft: 30 });
+  send({ type: 'STATE', currentPrice: '55.00', highestBidderId: 4, secondsLeft: 28, watchers: 8 });
+
+  assert.equal(nodes.get('price').textContent, '$60.00');
+  assert.equal(nodes.get('leader').textContent, 'Highest bid by user #7.');
+  assert.equal(nodes.get('countdown').textContent, '3:00');
+  assert.equal(nodes.get('watchers').textContent, '8 watching');
+  assert.equal(nodes.get('feed').children.length, 1);
+
+  send({ type: 'AUCTION_ENDED' });
+  send({ type: 'BID_PLACED', currentPrice: '65.00', highestBidderId: 9, secondsLeft: 180 });
+  assert.equal(nodes.get('countdown').textContent, 'Ended');
+  assert.equal(nodes.get('price').textContent, '$60.00');
 });

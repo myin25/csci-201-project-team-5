@@ -60,7 +60,7 @@ public final class Validator {
 
     /** Number of tickets in one listing: 1–10. */
     public static boolean isValidQuantity(int quantity) {
-        return quantity >= 1 && quantity <= 10;
+        return quantity == 1;
     }
 
     /** Section or row: required, up to 10 characters. */

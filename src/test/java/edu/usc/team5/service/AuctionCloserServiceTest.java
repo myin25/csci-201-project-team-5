@@ -95,13 +95,25 @@ class AuctionCloserServiceTest {
     // ---------------------------------------------------------------- fixtures
 
     private Listing ended(Integer leaderId, String currentPrice, ListingStatus status) {
-        return new Listing(LISTING, SELLER, 3, "12B", "4", 2, new BigDecimal("50.00"),
+        return new Listing(LISTING, SELLER, 3, "12B", "4", 1, new BigDecimal("50.00"),
             new BigDecimal(currentPrice), leaderId, NOW.minus(Duration.ofHours(2)),
             NOW.minus(Duration.ofSeconds(1)), status);
     }
 
     private void listingIs(Listing listing) throws SQLException {
         when(listings.findForUpdate(conn, LISTING)).thenReturn(Optional.of(listing));
+    }
+
+    @Test
+    void legacyBundleExpiresAndReturnsTicketsWithoutChargingTheBidder() throws SQLException {
+        listingIs(new Listing(LISTING, SELLER, 3, "12B", "4", 2, new BigDecimal("50.00"),
+            PRICE, WINNER, NOW.minusSeconds(300), NOW.minusSeconds(1), ListingStatus.ACTIVE));
+        when(bids.findOtherBidderIds(conn, LISTING, null)).thenReturn(List.of(WINNER));
+
+        assertEquals(AuctionOutcome.Ending.EXPIRED, closer.closeLocked(conn, LISTING).ending());
+        verify(tickets).returnToSeller(conn, LISTING, SELLER);
+        verify(notifier).bundleExpired(conn, WINNER, LISTING);
+        verifyNoInteractions(transactions, balances);
     }
 
     @Test

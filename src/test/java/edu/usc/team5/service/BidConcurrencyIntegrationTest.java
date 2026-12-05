@@ -348,7 +348,7 @@ class BidConcurrencyIntegrationTest {
                 "INSERT INTO Listings (seller_id, game_id, section, seat_row, quantity, "
                 + "starting_price, current_price, start_time, end_time, status) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')",
-                sellerId, gameId, "12B", "4", 2, new BigDecimal("50.00"),
+                sellerId, gameId, "12B", "4", 1, new BigDecimal("50.00"),
                 new BigDecimal("50.00"), utc(now.minus(Duration.ofHours(1))),
                 utc(now.plus(untilEnd)));
 

@@ -19,7 +19,7 @@ import java.util.Map;
  * <ul>
  *   <li>{@code POST /api/listings} - create a ticket auction for an existing game.
  *       Body:
- *       {@code {"gameId":1,"section":"25","seatRow":"10","quantity":2,"startingPrice":"50.00","endTime":"2026-12-05T03:00:00Z"}}</li>
+ *       {@code {"gameId":1,"section":"25","seatRow":"10","quantity":1,"startingPrice":"50.00","endTime":"2026-12-05T03:00:00Z"}}</li>
  * </ul>
  *
  * <p>Creating a listing requires a logged-in user. The seller's ID comes from

@@ -98,7 +98,7 @@ public class ListingService {
 
         if (!Validator.isValidQuantity(input.quantity)) {
             throw new InvalidListingException(
-                "Quantity must be between 1 and 10");
+                "Each listing must contain exactly one ticket");
         }
 
         if (input.startingPrice == null

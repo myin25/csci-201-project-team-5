@@ -90,7 +90,7 @@ HTTP, then opens a WebSocket and from that point only reacts to what the server 
 | `GET /api/bids?listingId=42` | bid history for one auction |
 | `GET /api/bids/mine` | the logged-in user's bids |
 
-Four rules worth knowing before you touch this code:
+Rules worth knowing before you touch this code:
 
 - **One winner, always.** Every bid locks the listing row (`SELECT ... FOR UPDATE`) before it
   reads the price, so two bids in the same instant are decided one after the other and the
@@ -99,26 +99,12 @@ Four rules worth knowing before you touch this code:
   deadline up to three minutes from acceptance, capped at kickoff.
 - **An auction holds 100 bidders** (`AuctionRoomService.MAX_PARTICIPANTS`). Number 101 waits in
   a queue and is let in when a seat frees. Watching is never capped.
-- **Auctions close on a timer**, not on a click: `AuctionJobs` runs every two seconds, settles
-  anything whose end time has passed, and the settlement (charge the winner, pay the seller,
-  move the tickets) is one transaction that either all happens or none of it does.
+- **Each listing sells one ticket.** Each buyer can purchase one ticket per game.
+- **Auctions close on a timer.** `AuctionJobs` checks every two seconds. Settlement moves funds
+  between simulated balances and transfers tickets in one transaction.
 
 Amounts travel as JSON **strings**, not numbers. A JSON number goes through a `double`, where
 `55.50` becomes `55.499999999999996` and the cent is gone before the server sees it.
-
-Before merging changes to auction rules, reconcile these differences in the project documents:
-
-- The High Level Requirements allow 3–5 minutes. Code Responsibilities calls for three minutes,
-  Detailed Design describes a two-minute extension, and the Deployment Document and Testing Plan
-  call for a five-minute reset after each accepted bid. The code currently uses the late-bid rule above.
-- The Deployment Document and the Testing Plan's listing cases call for one ticket per listing.
-  The Technical Specifications show a ticket count, and the code accepts 1–10. The Testing Plan
-  also lists 0 and 11 as its invalid quantity cases.
-- The High Level Requirements require a card on file before bidding or selling. The Testing Plan
-  uses a simulated card. The code currently uses a simulated balance and has no card-on-file check.
-
-Code Responsibilities requires unit, white-box, black-box, and regression tests, plus two reviewers
-before merging.
 
 ## Running tests
 

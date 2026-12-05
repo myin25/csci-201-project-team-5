@@ -130,6 +130,26 @@ class AccountDaoIntegrationTest {
         assertEquals(0, new BigDecimal(expected).compareTo(actual), "expected " + expected + " but was " + actual);
     }
 
+    @Test
+    void failedSettlementAppearsAsLostAndUnsold() throws Exception {
+        rolledBack(c -> {
+            int buyer = addUser(c, "failed_buyer", "0.00");
+            int seller = addUser(c, "failed_seller", "0.00");
+            int game = addGame(c, "UCLA");
+            int listing = addListing(c, seller, game, "EXPIRED", EARLIER, "80.00", buyer);
+            addBid(c, listing, buyer, "80.00");
+            insert(c, "transaction_id",
+                "INSERT INTO Transactions (listing_id, buyer_id, seller_id, amount, payment_status, created_at) "
+                + "VALUES (?, ?, ?, ?, 'FAILED', ?)",
+                listing, buyer, seller, new BigDecimal("80.00"), EARLIER);
+
+            assertEquals(List.of("LOST"), dashboard.getAuctionHistory(c, buyer).stream()
+                .map(row -> row.get("outcome")).toList());
+            assertEquals(List.of("UNSOLD"), dashboard.getAuctionHistory(c, seller).stream()
+                .map(row -> row.get("outcome")).toList());
+        });
+    }
+
     // ---------- UserDAO ----------
 
     @Test

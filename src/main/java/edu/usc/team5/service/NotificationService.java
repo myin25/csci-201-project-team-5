@@ -253,6 +253,12 @@ public class NotificationService implements AuctionNotifier {
     }
 
     @Override
+    public void bundleExpired(Connection conn, int userId, int listingId) throws SQLException {
+        sendInTransaction(conn, userId, NotificationType.EXPIRED, listingId,
+            "An auction you bid on ended without a sale because the listing contained multiple tickets.");
+    }
+
+    @Override
     public void lostAuction(Connection conn, int userId, int listingId) throws SQLException {
         sendInTransaction(conn, userId, NotificationType.OUTBID, listingId,
             "An auction you bid on has ended. Someone else won it.");

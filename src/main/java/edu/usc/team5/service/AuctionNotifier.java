@@ -42,6 +42,8 @@ public interface AuctionNotifier {
 
     void duplicateTicket(Connection conn, int userId, int listingId) throws SQLException;
 
+    void bundleExpired(Connection conn, int userId, int listingId) throws SQLException;
+
     /** {@code userId} bid on an auction that someone else won. */
     void lostAuction(Connection conn, int userId, int listingId) throws SQLException;
 

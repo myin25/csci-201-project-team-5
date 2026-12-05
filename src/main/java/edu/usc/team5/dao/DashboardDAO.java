@@ -125,11 +125,12 @@ public class DashboardDAO extends BaseDAO<Map<String, Object>> {
     public List<Map<String, Object>> getAuctionHistory(Connection conn, int userId) throws SQLException {
         List<Map<String, Object>> rows = new ArrayList<>();
 
-        // WON and SOLD: there is a transaction with this user as buyer or seller
+        // WON and SOLD: a completed transaction transferred the ticket.
         rows.addAll(query(conn,
             "SELECT " + LISTING_COLUMNS + ", t.buyer_id, t.amount, t.payment_status, t.created_at "
             + "FROM Transactions t JOIN Listings l ON l.listing_id = t.listing_id "
-            + "JOIN Games g ON g.game_id = l.game_id WHERE t.buyer_id = ? OR t.seller_id = ?",
+            + "JOIN Games g ON g.game_id = l.game_id WHERE t.payment_status = 'COMPLETED' "
+            + "AND (t.buyer_id = ? OR t.seller_id = ?)",
             rs -> historyRow(rs, rs.getInt("buyer_id") == userId ? "WON" : "SOLD",
                 rs.getBigDecimal("amount"), rs.getString("payment_status"), getInstant(rs, "created_at")),
             userId, userId));
@@ -139,7 +140,8 @@ public class DashboardDAO extends BaseDAO<Map<String, Object>> {
             "SELECT " + LISTING_COLUMNS + ", mine.my_bid "
             + "FROM " + MY_BIDS + " JOIN Listings l ON l.listing_id = mine.listing_id "
             + "JOIN Games g ON g.game_id = l.game_id WHERE l.status <> 'ACTIVE' "
-            + "AND NOT EXISTS (SELECT 1 FROM Transactions t WHERE t.listing_id = l.listing_id AND t.buyer_id = ?)",
+            + "AND NOT EXISTS (SELECT 1 FROM Transactions t WHERE t.listing_id = l.listing_id "
+            + "AND t.buyer_id = ? AND t.payment_status = 'COMPLETED')",
             rs -> historyRow(rs, "LOST", rs.getBigDecimal("my_bid"), null, getInstant(rs, "end_time")),
             userId, userId));
 
@@ -147,7 +149,8 @@ public class DashboardDAO extends BaseDAO<Map<String, Object>> {
         rows.addAll(query(conn,
             "SELECT " + LISTING_COLUMNS + " FROM Listings l JOIN Games g ON g.game_id = l.game_id "
             + "WHERE l.seller_id = ? AND l.status <> 'ACTIVE' "
-            + "AND NOT EXISTS (SELECT 1 FROM Transactions t WHERE t.listing_id = l.listing_id)",
+            + "AND NOT EXISTS (SELECT 1 FROM Transactions t WHERE t.listing_id = l.listing_id "
+            + "AND t.payment_status = 'COMPLETED')",
             rs -> historyRow(rs, "UNSOLD", null, null, getInstant(rs, "end_time")),
             userId));
 

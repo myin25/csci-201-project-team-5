@@ -30,6 +30,8 @@ public enum BidRejection {
 
     UNVERIFIED(403, "Verify your USC email before bidding"),
 
+    INVALID_LISTING_QUANTITY(409, "This listing cannot accept bids because it contains multiple tickets"),
+
     /** Not a number, negative, zero, over the price cap, or more than two decimal places. */
     INVALID_AMOUNT(400, "Enter a bid amount like 55.50"),
 

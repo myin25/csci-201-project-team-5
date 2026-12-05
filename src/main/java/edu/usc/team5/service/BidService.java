@@ -124,6 +124,9 @@ public class BidService {
         if (!listing.getStatus().acceptsBids()) {
             return BidResult.rejected(BidRejection.AUCTION_CLOSED);
         }
+        if (!Validator.isValidQuantity(listing.getQuantity())) {
+            return BidResult.rejected(BidRejection.INVALID_LISTING_QUANTITY);
+        }
 
         // The row says ACTIVE but the clock has run out: the closer job has not caught up yet.
         // Rejecting here is what stops a bid landing on an auction that is over in every

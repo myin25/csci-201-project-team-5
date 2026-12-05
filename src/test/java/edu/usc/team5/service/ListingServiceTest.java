@@ -95,7 +95,7 @@ class ListingServiceTest {
         input.gameId = GAME_ID;
         input.section = "101";
         input.seatRow = "A";
-        input.quantity = 2;
+        input.quantity = 1;
         input.startingPrice = new BigDecimal("50.00");
         input.endTime = NOW.plusSeconds(3600);
 
@@ -127,7 +127,7 @@ class ListingServiceTest {
         assertEquals(GAME_ID, saved.getGameId());
         assertEquals("101", saved.getSection());
         assertEquals("A", saved.getSeatRow());
-        assertEquals(2, saved.getQuantity());
+        assertEquals(1, saved.getQuantity());
 
         assertEquals(new BigDecimal("50.00"),
             saved.getStartingPrice());
@@ -227,17 +227,17 @@ class ListingServiceTest {
         input.quantity = 0;
 
         assertRefused(input,
-            "Quantity must be between 1 and 10");
+            "Each listing must contain exactly one ticket");
     }
 
     @Test
     void excessiveQuantityIsRefused() throws Exception {
         NewListing input = validListing();
 
-        input.quantity = 11;
+        input.quantity = 2;
 
         assertRefused(input,
-            "Quantity must be between 1 and 10");
+            "Each listing must contain exactly one ticket");
     }
 
     @Test

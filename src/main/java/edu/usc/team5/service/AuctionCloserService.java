@@ -11,6 +11,7 @@ import edu.usc.team5.model.ListingStatus;
 import edu.usc.team5.model.PaymentStatus;
 import edu.usc.team5.util.Clock;
 import edu.usc.team5.util.Db;
+import edu.usc.team5.util.Validator;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -141,13 +142,20 @@ public class AuctionCloserService {
             return AuctionOutcome.skipped(listingId);
         }
 
-        AuctionOutcome outcome = listing.hasBids() ? settleSale(conn, listing)
-                                                   : expireUnsold(conn, listing);
+        AuctionOutcome outcome;
+        if (!Validator.isValidQuantity(listing.getQuantity())) {
+            outcome = expireUnsold(conn, listing);
+            for (int bidderId : bids.findOtherBidderIds(conn, listingId, null)) {
+                notifier.bundleExpired(conn, bidderId, listingId);
+            }
+        } else {
+            outcome = listing.hasBids() ? settleSale(conn, listing) : expireUnsold(conn, listing);
+        }
         rooms.closeRoom(conn, listingId);
         return outcome;
     }
 
-    /** Nobody bid: the tickets go back to the seller. */
+    /** The auction ended without a sale, so the tickets go back to the seller. */
     private AuctionOutcome expireUnsold(Connection conn, Listing listing) throws SQLException {
         listings.finish(conn, listing.getListingId(), ListingStatus.EXPIRED);
         tickets.returnToSeller(conn, listing.getListingId(), listing.getSellerId());
