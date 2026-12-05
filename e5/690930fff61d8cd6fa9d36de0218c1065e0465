@@ -1,0 +1,21 @@
+src/main/java/edu/usc/team5/service/AuctionCloserService.java
+  s_20294624758283::t_5459b9f4774f8a 19,23,25,68-77,115-118,121,128-131
+src/test/java/edu/usc/team5/service/AuctionCloserServiceTest.java
+  s_20294624758283::t_416d288d9ec033 122-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e5690930fff61d8cd6fa9d36de0218c1065e0465",
+  "prompts": {},
+  "sessions": {
+    "s_20294624758283": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2913377f-b803-4b31-aac5-f36dd07859fa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Melody Yin <yinmelody8@gmail.com>"
+    }
+  }
+}
