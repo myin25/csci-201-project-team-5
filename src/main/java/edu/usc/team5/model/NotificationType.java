@@ -9,8 +9,8 @@ package edu.usc.team5.model;
  *
  * AUCTION_STARTED (an auction you are part of has started) and LISTING_REMOVED (an admin
  * removed a listing you were selling or bidding on) come from the High-Level Requirements.
- * Nothing raises them yet: the listing and admin code call
- * {@code NotificationService.send(...)} with them when those features land.
+ * ListingService raises AUCTION_STARTED for the seller when a listing goes live, and
+ * ListingRemovalService raises LISTING_REMOVED for the seller and every bidder.
  */
 public enum NotificationType {
     OUTBID,

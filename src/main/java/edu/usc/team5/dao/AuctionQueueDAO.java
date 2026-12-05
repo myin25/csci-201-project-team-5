@@ -61,6 +61,11 @@ public class AuctionQueueDAO extends BaseDAO<AuctionQueueEntry> {
             listingId);
     }
 
+    public List<Integer> findWaitingUserIds(Connection conn, int listingId) throws SQLException {
+        return query(conn, "SELECT user_id FROM AuctionQueue WHERE listing_id = ? AND status = 'WAITING'",
+            rs -> rs.getInt("user_id"), listingId);
+    }
+
     /**
      * How many places are ahead of this user in the line, counting only people still waiting.
      * Returns 1 for the person at the front.

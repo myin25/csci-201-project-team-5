@@ -146,6 +146,7 @@ public class AuctionJobs implements ServletContextListener {
                 + "tickets stayed with the seller.";
             case EXPIRED -> "Auction ended without a sale.";
             case DUPLICATE_TICKET -> "Auction ended without a sale. The highest bidder already has a ticket for this game.";
+            case CANCELLED -> "An admin removed this listing.";
             case SKIPPED -> "Auction ended.";
         };
     }

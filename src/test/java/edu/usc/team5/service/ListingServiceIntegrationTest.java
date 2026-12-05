@@ -36,7 +36,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class ListingServiceIntegrationTest {
 
     private final DatabaseManager db = new DatabaseManager();
-    private final ListingService service = new ListingService(db);
+    private final ListingService service =
+        new ListingService(db, org.mockito.Mockito.mock(NotificationService.class));
 
     private int sellerId;
     private int gameId;

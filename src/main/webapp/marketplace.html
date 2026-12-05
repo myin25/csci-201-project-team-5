@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Marketplace - Trojan Ticket Exchange</title>
+  <link rel="stylesheet" href="css/home.css">
+  <link rel="stylesheet" href="css/marketplace.css">
+</head>
+<body>
+  <!--
+    The marketplace (page 5 of the GUI design): every open auction, with filters.
+    Everything comes from js/marketplace.js:
+      GET api/listings?q=&gameId=&minPrice=&maxPrice=&endsWithinMinutes=   the search itself
+      GET api/events                                                        games for the dropdown
+      GET api/login                                                         who is signed in
+    The filters are kept in the address bar, so a filtered search can be bookmarked or shared,
+    and the calendar links here with ?gameId= to show one game's tickets.
+  -->
+  <header class="nav">
+    <a class="logo" href="index.html">
+      <span class="logo-mark">TT</span>
+      <span class="logo-text">
+        <strong>TROJAN</strong>
+        <small>TICKET EXCHANGE</small>
+      </span>
+    </a>
+    <nav class="nav-links" aria-label="Main">
+      <a href="calendar.html">Events</a>
+      <a href="marketplace.html" class="active">Marketplace</a>
+      <a href="account.html">My Dashboard</a>
+    </nav>
+    <div class="nav-account" id="nav-guest">
+      <a class="btn btn-outline" href="login.html?returnTo=marketplace.html">Sign in</a>
+      <a class="btn btn-primary" href="signup.html">Create account</a>
+    </div>
+    <div class="nav-account" id="nav-user" hidden>
+      <span id="nav-greeting" class="greeting"></span>
+      <button type="button" id="logout" class="btn btn-outline">Log out</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <p id="logout-error" class="status error" role="alert"></p>
+    <h1 class="headline">Find your seat.</h1>
+    <p class="subhead">Browse active ticket auctions from fellow Trojans.</p>
+
+    <div class="market">
+      <form id="filters" class="card filters" autocomplete="off">
+        <h2>Filter tickets</h2>
+
+        <label for="game">Game</label>
+        <select id="game" name="gameId">
+          <option value="">All games</option>
+        </select>
+
+        <label for="min-price">Minimum price</label>
+        <div class="money"><span>$</span><input id="min-price" name="minPrice" type="text" inputmode="decimal" placeholder="0"></div>
+
+        <label for="max-price">Maximum price</label>
+        <div class="money"><span>$</span><input id="max-price" name="maxPrice" type="text" inputmode="decimal" placeholder="Any"></div>
+
+        <label for="time-left">Time remaining</label>
+        <select id="time-left" name="endsWithinMinutes">
+          <option value="">All active auctions</option>
+          <option value="60">Ending within 1 hour</option>
+          <option value="360">Ending within 6 hours</option>
+          <option value="1440">Ending within 24 hours</option>
+          <option value="4320">Ending within 3 days</option>
+        </select>
+
+        <button type="submit" class="btn btn-primary btn-block">Apply filters</button>
+        <button type="button" id="clear" class="link-button">Clear all filters</button>
+      </form>
+
+      <section class="results">
+        <label for="keyword" class="search-label">Search listings</label>
+        <div class="search-row">
+          <input id="keyword" type="search" placeholder="Search by opponent, stadium or section..." form="filters" name="q">
+          <span class="muted sort">Sort: Ending soonest</span>
+        </div>
+
+        <div class="results-head">
+          <h2 id="result-count">Loading auctions...</h2>
+          <span class="live-note">Countdowns update every second</span>
+        </div>
+        <p id="status" class="status" role="status" aria-live="polite"></p>
+
+        <div id="cards" class="cards"></div>
+
+        <section id="guest-note" class="card guest-note">
+          <h2>Browse without an account</h2>
+          <p class="muted">Guests can explore tickets. Sign in and add funds to your balance to place a bid.</p>
+          <p class="muted small">One ticket per game per student. A bid in the last 3 minutes extends the auction.</p>
+        </section>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>TROJAN TICKET EXCHANGE / CSCI 201 · TEAM 5</span>
+    <span>Simulated payments · USC students only</span>
+  </footer>
+
+  <script src="js/marketplace.js"></script>
+</body>
+</html>

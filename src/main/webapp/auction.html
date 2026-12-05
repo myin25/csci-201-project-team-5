@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Live auction - USC Ticket Auction</title>
+  <title>Live auction - Trojan Ticket Exchange</title>
   <link rel="stylesheet" href="css/auction.css">
   <link rel="stylesheet" href="css/bell.css">
 </head>
@@ -16,7 +16,7 @@
     at startup to render before the socket is up, and after that it never polls.
   -->
   <header class="topbar">
-    <a class="back" href="index.html">&larr; All listings</a>
+    <a class="back" href="marketplace.html">&larr; All listings</a>
     <span id="connection" class="connection" data-state="connecting">Connecting&hellip;</span>
     <!-- Notification bell, drawn by js/notifications.js. Guests get none. -->
     <div id="notification-bell"></div>
@@ -71,6 +71,21 @@
         <p id="bid-hint" class="muted"></p>
         <p id="bid-error" class="error" role="alert" hidden></p>
       </form>
+    </section>
+
+    <!-- Admins only (auction.js shows it when the server says isAdmin). Two clicks, so a
+         listing is never removed by accident. -->
+    <section id="admin-panel" class="admin-panel" hidden>
+      <div>
+        <strong>Admin</strong>
+        <span id="admin-note" class="muted">Remove this listing for everyone. The seller gets the tickets back and every bidder is notified.</span>
+      </div>
+      <div class="admin-actions">
+        <button type="button" id="remove-button" class="danger">Remove listing</button>
+        <button type="button" id="remove-confirm" class="danger" hidden>Yes, remove it</button>
+        <button type="button" id="remove-cancel" class="plain" hidden>Cancel</button>
+      </div>
+      <p id="remove-error" class="error" role="alert" hidden></p>
     </section>
 
     <section class="feed-panel">

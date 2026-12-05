@@ -45,7 +45,12 @@
     ended: document.getElementById('ended-banner'),
     endedDetail: document.getElementById('ended-detail'),
     watchers: document.getElementById('watchers'),
-    bidders: document.getElementById('bidders')
+    bidders: document.getElementById('bidders'),
+    adminPanel: document.getElementById('admin-panel'),
+    removeButton: document.getElementById('remove-button'),
+    removeConfirm: document.getElementById('remove-confirm'),
+    removeCancel: document.getElementById('remove-cancel'),
+    removeError: document.getElementById('remove-error')
   };
 
   var state = {
@@ -122,6 +127,10 @@
       } else {
         state.bidBlockReason = 'Log in to place a bid.';
         lockBidding(state.bidBlockReason);
+      }
+
+      if (data.isAdmin && data.status === 'ACTIVE' && data.active) {
+        el.adminPanel.hidden = false;
       }
 
       loadHistory();
@@ -498,6 +507,7 @@
 
   function showEnded(message) {
     state.endedLocally = true;
+    el.adminPanel.hidden = true;
     state.secondsLeft = 0;
     renderCountdown();
     el.ended.hidden = false;
@@ -599,6 +609,54 @@
     el.error.hidden = true;
     el.error.textContent = '';
   }
+
+  // ---------------------------------------------------------------- admin: remove listing
+
+  function showRemoveConfirm(asking) {
+    el.removeButton.hidden = asking;
+    el.removeConfirm.hidden = !asking;
+    el.removeCancel.hidden = !asking;
+  }
+
+  el.removeButton.addEventListener('click', function () {
+    el.removeError.hidden = true;
+    showRemoveConfirm(true);
+  });
+
+  el.removeCancel.addEventListener('click', function () {
+    showRemoveConfirm(false);
+  });
+
+  el.removeConfirm.addEventListener('click', function () {
+    el.removeConfirm.disabled = true;
+    fetch('api/listings/' + listingId, { method: 'DELETE', credentials: 'same-origin' })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          return { ok: res.ok, body: body };
+        });
+      })
+      .then(function (result) {
+        if (result.ok) {
+          showEnded('You removed this listing. The seller and affected participants were notified.');
+        } else {
+          var message = 'Could not remove this listing.';
+          if (result.body && result.body.error) {
+            message = result.body.error;
+          }
+          el.removeError.textContent = message;
+          el.removeError.hidden = false;
+          showRemoveConfirm(false);
+        }
+      })
+      .catch(function () {
+        el.removeError.textContent = 'We could not reach the server. Try again.';
+        el.removeError.hidden = false;
+        showRemoveConfirm(false);
+      })
+      .then(function () {
+        el.removeConfirm.disabled = false;
+      });
+  });
 
   // Close this tab's socket. The account keeps its seat while another tab sends heartbeats.
   window.addEventListener('pagehide', disconnect);

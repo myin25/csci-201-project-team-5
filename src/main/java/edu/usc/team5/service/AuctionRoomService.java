@@ -18,8 +18,10 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Who is allowed to bid in an auction, and who is waiting for a turn.
@@ -116,7 +118,10 @@ public class AuctionRoomService {
      */
     public Optional<Admission> leave(int listingId, int userId) throws SQLException {
         return Db.inTransaction(conn -> {
-            listings.findForUpdate(conn, listingId);
+            Optional<Listing> listing = listings.findForUpdate(conn, listingId);
+            if (listing.isEmpty() || !isOpen(conn, listing.get())) {
+                return Optional.empty();
+            }
             return leaveLocked(conn, listingId, userId);
         });
     }
@@ -179,6 +184,13 @@ public class AuctionRoomService {
     public void closeRoom(Connection conn, int listingId) throws SQLException {
         participants.removeAll(conn, listingId);
         queue.clearWaiting(conn, listingId);
+    }
+
+    /** Read under the listing lock before clearing the room. */
+    Set<Integer> currentParticipantIds(Connection conn, int listingId) throws SQLException {
+        Set<Integer> users = new LinkedHashSet<>(participants.findUserIds(conn, listingId));
+        users.addAll(queue.findWaitingUserIds(conn, listingId));
+        return users;
     }
 
     // ------------------------------------------------------------- inside an open transaction

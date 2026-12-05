@@ -60,8 +60,12 @@ async function openAuction(viewer = {}) {
       clearTimeout(id) { timeouts.delete(id); },
       addEventListener(name, handler) { events.set(name, handler); },
     },
-    async fetch(url) {
+    async fetch(url, options) {
       fetches.push(url);
+      if (url === 'api/listings/1') {
+        assert.equal(options.method, 'DELETE');
+        return { ok: true, json: async () => ({ removed: true }) };
+      }
       return { ok: true, async json() {
         return url.startsWith('api/auctions/')
           ? snapshot
@@ -161,4 +165,17 @@ test('the waiting page picks up a promotion without a WebSocket message', async 
 
   assert.equal(page.nodes.get('queue-banner').hidden, true);
   assert.equal(page.nodes.get('bid-button').disabled, false);
+});
+
+test('confirmed admin removal ends the auction and disconnects its socket', async () => {
+  const page = await openAuction({ isAdmin: true });
+  assert.equal(page.nodes.get('admin-panel').hidden, false);
+
+  page.nodes.get('remove-button').click();
+  page.nodes.get('remove-confirm').click();
+  await new Promise(setImmediate);
+
+  assert.equal(page.nodes.get('countdown').textContent, 'Ended');
+  assert.equal(page.nodes.get('admin-panel').hidden, true);
+  assert.equal(page.socket.closed, true);
 });

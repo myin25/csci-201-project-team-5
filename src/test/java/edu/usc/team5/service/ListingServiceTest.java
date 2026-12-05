@@ -4,6 +4,7 @@ import edu.usc.team5.dao.DatabaseManager;
 import edu.usc.team5.model.Game;
 import edu.usc.team5.model.Listing;
 import edu.usc.team5.model.ListingStatus;
+import edu.usc.team5.model.NotificationType;
 import edu.usc.team5.model.User;
 import edu.usc.team5.servlet.ApiException;
 import edu.usc.team5.service.ListingService.NewListing;
@@ -17,6 +18,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -42,13 +44,15 @@ class ListingServiceTest {
     private static final int GAME_ID = 3;
 
     private DatabaseManager db;
+    private NotificationService notifications;
     private ListingService service;
 
     @BeforeEach
     void setUp() throws Exception {
         Clock.setFixed(NOW);
         db = mock(DatabaseManager.class);
-        service = new ListingService(db);
+        notifications = mock(NotificationService.class);
+        service = new ListingService(db, notifications);
         when(db.getUserById(SELLER_ID)).thenReturn(Optional.of(new User(SELLER_ID, "seller",
             "seller@usc.edu", null, "Test", "Seller", null, true, User.Role.USER,
             BigDecimal.ZERO, null, NOW)));
@@ -342,5 +346,120 @@ class ListingServiceTest {
         assertRefused(input,
             "Auction must last at least 5 minutes "
             + "and end no later than kickoff");
+    }
+
+    // ---------------------------------------------------------------- AUCTION_STARTED
+
+    @Test
+    void creatingAListingTellsTheSellerTheAuctionStarted() throws Exception {
+        when(db.createListing(any(Listing.class))).thenReturn(42);
+
+        service.createListing(SELLER_ID, validListing());
+
+        verify(notifications).trySend(eq(SELLER_ID), eq(NotificationType.AUCTION_STARTED), eq(42),
+            contains("USC vs UCLA"));
+    }
+
+    @Test
+    void invalidListingSendsNoNotification() {
+        NewListing input = validListing();
+        input.quantity = 0;
+
+        assertThrows(InvalidListingException.class, () -> service.createListing(SELLER_ID, input));
+
+        verifyNoInteractions(notifications);
+    }
+
+    // ---------------------------------------------------------------- search
+
+    /** An open listing for GAME_ID at the given price, ending the given minutes from NOW. */
+    private static Listing openListing(int id, int gameId, String price, long minutesLeft) {
+        return new Listing(id, SELLER_ID, gameId, "100", "5", 1,
+            new BigDecimal(price), new BigDecimal(price), null,
+            NOW.minusSeconds(60), NOW.plusSeconds(minutesLeft * 60), ListingStatus.ACTIVE);
+    }
+
+    private static List<Integer> ids(List<ListingService.SearchResult> results) {
+        return results.stream().map(r -> r.listing().getListingId()).toList();
+    }
+
+    @Test
+    void searchWithNoFiltersReturnsOpenListingsEndingSoonestFirst() throws Exception {
+        when(db.getActiveListings()).thenReturn(List.of(
+            openListing(1, GAME_ID, "50.00", 90),
+            openListing(2, GAME_ID, "60.00", 10)));
+
+        List<ListingService.SearchResult> results = service.searchListings(new ListingService.SearchFilters());
+
+        assertEquals(List.of(2, 1), ids(results));
+        assertEquals("UCLA", results.get(0).game().opponent());
+    }
+
+    @Test
+    void searchKeywordUsesDatabaseSearch() throws Exception {
+        when(db.searchListings("ucla")).thenReturn(List.of(openListing(3, GAME_ID, "50.00", 30)));
+        ListingService.SearchFilters filters = new ListingService.SearchFilters();
+        filters.keyword = "  ucla ";
+
+        assertEquals(List.of(3), ids(service.searchListings(filters)));
+        verify(db, never()).getActiveListings();
+    }
+
+    @Test
+    void searchFiltersByPriceRangeInclusive() throws Exception {
+        when(db.getActiveListings()).thenReturn(List.of(
+            openListing(1, GAME_ID, "49.99", 30),
+            openListing(2, GAME_ID, "50.00", 31),
+            openListing(3, GAME_ID, "100.00", 32),
+            openListing(4, GAME_ID, "100.01", 33)));
+        ListingService.SearchFilters filters = new ListingService.SearchFilters();
+        filters.minPrice = new BigDecimal("50");
+        filters.maxPrice = new BigDecimal("100");
+
+        assertEquals(List.of(2, 3), ids(service.searchListings(filters)));
+    }
+
+    @Test
+    void searchFiltersByGameAndTimeLeft() throws Exception {
+        when(db.getGameById(9)).thenReturn(Optional.of(
+            new Game(9, "Oregon", NOW.plusSeconds(172800), "Coliseum", null)));
+        when(db.getActiveListings()).thenReturn(List.of(
+            openListing(1, GAME_ID, "50.00", 30),
+            openListing(2, GAME_ID, "50.00", 120),
+            openListing(3, 9, "50.00", 30)));
+        ListingService.SearchFilters filters = new ListingService.SearchFilters();
+        filters.gameId = GAME_ID;
+        filters.endsWithinMinutes = 60;
+
+        assertEquals(List.of(1), ids(service.searchListings(filters)));
+    }
+
+    @Test
+    void searchSkipsListingsWhoseTimeRanOut() throws Exception {
+        when(db.getActiveListings()).thenReturn(List.of(openListing(1, GAME_ID, "50.00", 0)));
+
+        assertEquals(List.of(), ids(service.searchListings(new ListingService.SearchFilters())));
+    }
+
+    @Test
+    void searchRefusesMinimumAboveMaximum() {
+        ListingService.SearchFilters filters = new ListingService.SearchFilters();
+        filters.minPrice = new BigDecimal("100");
+        filters.maxPrice = new BigDecimal("50");
+
+        InvalidListingException e = assertThrows(InvalidListingException.class,
+            () -> service.searchListings(filters));
+        assertEquals("Minimum price can't be more than the maximum price", e.getMessage());
+    }
+
+    @Test
+    void searchRefusesNegativePriceAndZeroTimeWindow() {
+        ListingService.SearchFilters negative = new ListingService.SearchFilters();
+        negative.minPrice = new BigDecimal("-5");
+        assertThrows(InvalidListingException.class, () -> service.searchListings(negative));
+
+        ListingService.SearchFilters zero = new ListingService.SearchFilters();
+        zero.endsWithinMinutes = 0;
+        assertThrows(InvalidListingException.class, () -> service.searchListings(zero));
     }
 }

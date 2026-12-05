@@ -5,13 +5,21 @@ import edu.usc.team5.util.Validator;
 import edu.usc.team5.dao.DatabaseManager;
 import edu.usc.team5.model.Listing;
 import edu.usc.team5.model.ListingStatus;
+import edu.usc.team5.model.NotificationType;
 import edu.usc.team5.util.Clock;
 import edu.usc.team5.model.User;
 import edu.usc.team5.servlet.ApiException;
 
 import java.math.BigDecimal;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * Listings: ticket auctions posted by users for existing USC games.
@@ -27,6 +35,9 @@ import java.time.Instant;
  * <p>Listing details are checked using the shared {@link Validator}
  * rules. Auctions must last at least five minutes and end no later
  * than the game's kickoff.
+ *
+ * <p>Searching ({@link #searchListings}) is what the marketplace page uses: every open
+ * auction, narrowed by a keyword, a game, a price range and how soon it ends.
  */
 public class ListingService {
 
@@ -40,6 +51,18 @@ public class ListingService {
         public Instant endTime;
     }
 
+    /** What the marketplace page filters by. Every field is optional (null = no filter). */
+    public static class SearchFilters {
+        public String keyword;
+        public Integer gameId;
+        public BigDecimal minPrice;
+        public BigDecimal maxPrice;
+        public Integer endsWithinMinutes;
+    }
+
+    /** One search result: the listing and the game it is for. */
+    public record SearchResult(Listing listing, Game game) {}
+
     /** A rule the input broke. The message is shown to the user. */
     public static class InvalidListingException extends Exception {
         public InvalidListingException(String message) {
@@ -48,14 +71,16 @@ public class ListingService {
     }
 
     private final DatabaseManager db;
+    private final NotificationService notifications;
 
     public ListingService() {
-        this(new DatabaseManager());
+        this(new DatabaseManager(), NotificationService.getInstance());
     }
 
-    /** For tests: pass a mock DatabaseManager. */
-    public ListingService(DatabaseManager db) {
+    /** For tests: pass a mock DatabaseManager and a mock NotificationService. */
+    public ListingService(DatabaseManager db, NotificationService notifications) {
         this.db = db;
+        this.notifications = notifications;
     }
 
     // ---------------------------------------------------------------- create
@@ -153,7 +178,92 @@ public class ListingService {
         );
 
         // DatabaseManager inserts the listing and its associated tickets.
-        return db.createListing(listing);
+        int listingId = db.createListing(listing);
+
+        // Tell the seller their auction is live (AUCTION_STARTED). trySend never throws,
+        // so a notification problem can't undo a listing that was already saved.
+        notifications.trySend(sellerId, NotificationType.AUCTION_STARTED, listingId,
+            "Your auction for USC vs " + game.opponent() + " (Section " + section
+            + ", Row " + seatRow + ") is live.");
+
+        return listingId;
+    }
+
+    // ---------------------------------------------------------------- search
+
+    /**
+     * Open auctions matching the filters, ending soonest first.
+     *
+     * <p>The keyword uses {@link DatabaseManager#searchListings} (opponent, location or
+     * section). The other filters are applied here, on the open listings that came back.
+     *
+     * @throws InvalidListingException if a filter makes no sense (negative price, minimum
+     *         above maximum, time window of zero)
+     */
+    public List<SearchResult> searchListings(SearchFilters filters)
+            throws InvalidListingException, SQLException {
+        if (filters == null) {
+            filters = new SearchFilters();
+        }
+        if (filters.minPrice != null && filters.minPrice.signum() < 0) {
+            throw new InvalidListingException("Minimum price can't be negative");
+        }
+        if (filters.maxPrice != null && filters.maxPrice.signum() < 0) {
+            throw new InvalidListingException("Maximum price can't be negative");
+        }
+        if (filters.minPrice != null && filters.maxPrice != null
+                && filters.minPrice.compareTo(filters.maxPrice) > 0) {
+            throw new InvalidListingException(
+                "Minimum price can't be more than the maximum price");
+        }
+        if (filters.endsWithinMinutes != null && filters.endsWithinMinutes <= 0) {
+            throw new InvalidListingException("Time remaining must be more than 0 minutes");
+        }
+
+        String keyword = trimOrNull(filters.keyword);
+        List<Listing> candidates;
+        if (keyword != null) {
+            candidates = db.searchListings(keyword);
+        } else {
+            candidates = db.getActiveListings();
+        }
+
+        Instant now = Clock.now();
+        Instant endsBy = null;
+        if (filters.endsWithinMinutes != null) {
+            endsBy = now.plus(Duration.ofMinutes(filters.endsWithinMinutes));
+        }
+
+        Map<Integer, Optional<Game>> games = new HashMap<>();
+        List<SearchResult> results = new ArrayList<>();
+        for (Listing listing : candidates) {
+            if (!listing.isActive()) {
+                continue;
+            }
+            if (filters.gameId != null && listing.getGameId() != filters.gameId) {
+                continue;
+            }
+            BigDecimal price = listing.getCurrentPrice();
+            if (filters.minPrice != null && price.compareTo(filters.minPrice) < 0) {
+                continue;
+            }
+            if (filters.maxPrice != null && price.compareTo(filters.maxPrice) > 0) {
+                continue;
+            }
+            if (endsBy != null && listing.getEndTime().isAfter(endsBy)) {
+                continue;
+            }
+            Optional<Game> game = games.get(listing.getGameId());
+            if (game == null) {
+                game = db.getGameById(listing.getGameId());
+                games.put(listing.getGameId(), game);
+            }
+            if (game.isPresent()) {
+                results.add(new SearchResult(listing, game.get()));
+            }
+        }
+        results.sort(Comparator.comparing(result -> result.listing().getEndTime()));
+        return results;
     }
 
     /** Removes surrounding whitespace and treats blank strings as null. */
