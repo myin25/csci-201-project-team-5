@@ -72,7 +72,8 @@ Every demo account's password is `Trojans2026!`
 
 The games include one that was already played, which the calendar and search should hide.
 For the two-browser bidding test, log in as `hecuba` in one browser and `traveler` in another
-(or a private window) and bid on listing 1.
+(or a private window) and bid on listing 4 (or 5). Listing 1 will not work for this:
+traveler already owns a ticket for that game, and a user can hold only one ticket per game.
 
 ## The live auction (bidding lifecycle)
 
