@@ -16,10 +16,13 @@ import edu.usc.team5.util.Validator;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -62,6 +65,16 @@ public class AuctionCloserService {
     /** How many auctions one sweep settles, so a backlog cannot hold locks for minutes. */
     private static final int BATCH_SIZE = 100;
 
+    /**
+     * How long a listing that failed to close waits before the next attempt. A listing whose
+     * ticket row is missing fails on purpose and stays ACTIVE until someone repairs the data;
+     * without a pause it would be retried, and logged as SEVERE, on every two-second sweep.
+     */
+    static final Duration RETRY_DELAY = Duration.ofMinutes(1);
+
+    /** Listing id to the earliest time it may be tried again. Cleared when it closes. */
+    private final Map<Integer, Instant> retryAfter = new ConcurrentHashMap<>();
+
     private final ListingDAO listings;
     private final BidDAO bids;
     private final BalanceDAO balances;
@@ -99,16 +112,23 @@ public class AuctionCloserService {
         List<Integer> due = listings.findDueForClosing(Clock.now(), BATCH_SIZE);
         List<AuctionOutcome> outcomes = new ArrayList<>(due.size());
         for (int listingId : due) {
+            Instant waitUntil = retryAfter.get(listingId);
+            if (waitUntil != null && Clock.now().isBefore(waitUntil)) {
+                continue;
+            }
             try {
                 AuctionOutcome outcome = closeListing(listingId);
+                retryAfter.remove(listingId);
                 if (outcome.ending() != AuctionOutcome.Ending.SKIPPED) {
                     outcomes.add(outcome);
                 }
             } catch (SQLException | RuntimeException e) {
                 // Log and move on. Without this, a listing that keeps failing would come up
                 // first on every sweep (they are ordered by end time) and block every auction
-                // behind it from ever closing.
-                LOG.log(Level.SEVERE, "Could not close listing " + listingId + "; will retry", e);
+                // behind it from ever closing. The pause keeps it from flooding the log.
+                retryAfter.put(listingId, Clock.now().plus(RETRY_DELAY));
+                LOG.log(Level.SEVERE, "Could not close listing " + listingId + "; will retry in "
+                    + RETRY_DELAY.toSeconds() + " seconds", e);
             }
         }
         return outcomes;
