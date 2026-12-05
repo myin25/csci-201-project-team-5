@@ -137,7 +137,16 @@ public final class Fakes {
         }
 
         @Override
-        public BigDecimal addFunds(int userId, BigDecimal amount) throws SQLException {
+        public Optional<BigDecimal> addFunds(int userId, BigDecimal amount, BigDecimal cap) throws SQLException {
+            check();
+            User user = users.get(userId);
+            if (user == null || user.balance().add(amount).compareTo(cap) > 0) {
+                return Optional.empty();
+            }
+            return Optional.of(changeFunds(userId, amount));
+        }
+
+        private BigDecimal changeFunds(int userId, BigDecimal amount) throws SQLException {
             replace(userId, u -> copy(u, u.username(), u.passwordHash(), u.profilePicUrl(),
                 u.balance().add(amount)));
             return users.get(userId).balance();
@@ -149,7 +158,7 @@ public final class Fakes {
             if (amount.compareTo(available) > 0) {
                 throw new InsufficientFundsException(available);
             }
-            return addFunds(userId, amount.negate());
+            return changeFunds(userId, amount.negate());
         }
     }
 

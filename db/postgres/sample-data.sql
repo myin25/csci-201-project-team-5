@@ -46,12 +46,12 @@ INSERT INTO Games (opponent, game_date, location, description) VALUES
 --   6   SOLD to traveler for $70 (has a transaction and transferred tickets)
 --   7   EXPIRED with no bids (tickets returned to tommy)
 INSERT INTO Listings (seller_id, game_id, section, seat_row, quantity, starting_price, current_price, highest_bidder_id, start_time, end_time, status) VALUES
-  (2, 1, '112', '20', 2, 40.00, 55.00, 3,    LOCALTIMESTAMP - INTERVAL '1 day',  LOCALTIMESTAMP + INTERVAL '2 hours',    'ACTIVE'),
-  (2, 1, '205', '8',  4, 25.00, 25.00, NULL, LOCALTIMESTAMP - INTERVAL '3 hours', LOCALTIMESTAMP + INTERVAL '30 minutes', 'ACTIVE'),
+  (2, 1, '112', '20', 1, 40.00, 55.00, 3,    LOCALTIMESTAMP - INTERVAL '1 day',  LOCALTIMESTAMP + INTERVAL '2 hours',    'ACTIVE'),
+  (2, 1, '205', '8',  1, 25.00, 25.00, NULL, LOCALTIMESTAMP - INTERVAL '3 hours', LOCALTIMESTAMP + INTERVAL '30 minutes', 'ACTIVE'),
   (3, 2, '18',  '30', 1, 80.00, 80.00, NULL, LOCALTIMESTAMP - INTERVAL '2 hours', LOCALTIMESTAMP + INTERVAL '5 days',     'ACTIVE'),
-  (2, 3, '101', '5',  2, 60.00, 60.00, NULL, LOCALTIMESTAMP - INTERVAL '1 hour', LOCALTIMESTAMP + INTERVAL '6 hours',    'ACTIVE'),
-  (2, 4, '27',  '41', 3, 30.00, 30.00, NULL, LOCALTIMESTAMP - INTERVAL '1 hour', LOCALTIMESTAMP + INTERVAL '20 hours',   'ACTIVE'),
-  (2, 1, '110', '12', 2, 50.00, 70.00, 4,    LOCALTIMESTAMP - INTERVAL '4 days',  LOCALTIMESTAMP - INTERVAL '1 day',     'SOLD'),
+  (2, 3, '101', '5',  1, 60.00, 60.00, NULL, LOCALTIMESTAMP - INTERVAL '1 hour', LOCALTIMESTAMP + INTERVAL '6 hours',    'ACTIVE'),
+  (2, 4, '27',  '41', 1, 30.00, 30.00, NULL, LOCALTIMESTAMP - INTERVAL '1 hour', LOCALTIMESTAMP + INTERVAL '20 hours',   'ACTIVE'),
+  (2, 1, '110', '12', 1, 50.00, 70.00, 4,    LOCALTIMESTAMP - INTERVAL '4 days',  LOCALTIMESTAMP - INTERVAL '1 day',     'SOLD'),
   (2, 2, '9',   '3',  1, 90.00, 90.00, NULL, LOCALTIMESTAMP - INTERVAL '5 days',  LOCALTIMESTAMP - INTERVAL '2 days',     'EXPIRED');
 
 -- Bids: each one at least $1.00 above the previous price
@@ -67,12 +67,12 @@ INSERT INTO Transactions (listing_id, buyer_id, seller_id, amount, payment_statu
 
 -- One Tickets row per seat
 INSERT INTO Tickets (listing_id, owner_id, status) VALUES
-  (1, 2, 'LISTED'), (1, 2, 'LISTED'),
-  (2, 2, 'LISTED'), (2, 2, 'LISTED'), (2, 2, 'LISTED'), (2, 2, 'LISTED'),
+  (1, 2, 'LISTED'),
+  (2, 2, 'LISTED'),
   (3, 3, 'LISTED'),
-  (4, 2, 'LISTED'), (4, 2, 'LISTED'),
-  (5, 2, 'LISTED'), (5, 2, 'LISTED'), (5, 2, 'LISTED'),
-  (6, 4, 'TRANSFERRED'), (6, 4, 'TRANSFERRED'),
+  (4, 2, 'LISTED'),
+  (5, 2, 'LISTED'),
+  (6, 4, 'TRANSFERRED'),
   (7, 2, 'RETURNED');
 
 INSERT INTO Notifications (user_id, message, type, is_read, created_at) VALUES

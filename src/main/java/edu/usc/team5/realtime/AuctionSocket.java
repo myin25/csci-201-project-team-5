@@ -109,6 +109,11 @@ public class AuctionSocket {
 
     @OnMessage
     public void onMessage(String raw, Session session) {
+        if (!hasCurrentSession(session, userId)) {
+            LIVE.sendTo(session, AuctionEvent.error(listingId, "Your session ended. Log in to bid."));
+            close(session, CloseReason.CloseCodes.VIOLATED_POLICY, "Session ended");
+            return;
+        }
         ClientMessage message;
         try {
             message = Json.fromJson(raw, ClientMessage.class);
@@ -133,17 +138,14 @@ public class AuctionSocket {
     @OnClose
     public void onClose(Session session) {
         LIVE.leave(listingId, session);
-        releaseSeat();
         LIVE.broadcast(listingId, AuctionEvent.watchers(listingId, LIVE.watcherCount(listingId)));
     }
 
     @OnError
     public void onError(Session session, Throwable error) {
-        // A dropped connection arrives here rather than at onClose, so the seat has to be
-        // released in both places.
+        // The account keeps its seat if another tab is still sending heartbeats.
         LOG.log(Level.FINE, "Auction socket error on listing " + listingId, error);
         LIVE.leave(listingId, session);
-        releaseSeat();
     }
 
     // ---------------------------------------------------------------- actions
@@ -217,25 +219,6 @@ public class AuctionSocket {
             seat.queueLength(), LIVE.watcherCount(listingId));
     }
 
-    /**
-     * Gives up this user's bidding seat and, if someone was queued behind them, tells that
-     * person they can bid now.
-     */
-    private void releaseSeat() {
-        if (userId == null) {
-            return;
-        }
-        try {
-            ROOMS.leave(listingId, userId).ifPresent(admission ->
-                LIVE.sendToUser(admission.listingId(), admission.userId(),
-                    AuctionEvent.queueUpdate(admission.listingId(), true, 0, 0,
-                        "A spot opened up. You can bid now.")));
-        } catch (SQLException e) {
-            // The idle sweeper frees the seat on its next pass, so the queue is not stuck.
-            LOG.log(Level.WARNING, "Could not release seat on listing " + listingId, e);
-        }
-    }
-
     private long secondsLeft(BidResult result) {
         return Math.max(0, java.time.Duration.between(edu.usc.team5.util.Clock.now(),
             result.endTime()).toSeconds());
@@ -247,6 +230,11 @@ public class AuctionSocket {
         } catch (IOException e) {
             LOG.log(Level.FINE, "Could not close auction socket", e);
         }
+    }
+
+    /** Guests may watch. Signed-in sockets must still belong to the same HTTP session user. */
+    static boolean hasCurrentSession(Session socket, Integer connectedUserId) {
+        return connectedUserId == null || connectedUserId.equals(userIdFrom(socket));
     }
 
     /** The logged-in user id from the handshake session, or null for a guest. */

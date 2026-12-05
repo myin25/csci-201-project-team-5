@@ -8,8 +8,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -75,6 +81,53 @@ class AuctionRoomsTest {
         assertEquals(2, rooms.watcherCount(LISTING));
         verify(alice.getBasicRemote()).sendText(contains("WATCHERS"));
         verify(bob.getBasicRemote()).sendText(contains("WATCHERS"));
+    }
+
+    @Test
+    void lastWatcherLeavingCannotDetachAConcurrentJoin() throws Exception {
+        Session oldWatcher = openSession(1);
+        rooms.join(LISTING, oldWatcher);
+        CountDownLatch adding = new CountDownLatch(1);
+        CountDownLatch finishJoin = new CountDownLatch(1);
+        CountDownLatch leaving = new CountDownLatch(1);
+        Session newWatcher = (Session) Proxy.newProxyInstance(Session.class.getClassLoader(),
+            new Class<?>[]{Session.class}, (proxy, method, args) -> {
+                if (method.getName().equals("hashCode")) {
+                    adding.countDown();
+                    if (!finishJoin.await(5, TimeUnit.SECONDS)) {
+                        throw new AssertionError("Join was not released");
+                    }
+                    return System.identityHashCode(proxy);
+                }
+                if (method.getName().equals("equals")) {
+                    return proxy == args[0];
+                }
+                throw new UnsupportedOperationException(method.getName());
+            });
+
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            Future<?> joined = workers.submit(() -> rooms.join(LISTING, newWatcher));
+            try {
+                assertTrue(adding.await(5, TimeUnit.SECONDS));
+                Future<?> left = workers.submit(() -> {
+                    leaving.countDown();
+                    rooms.leave(LISTING, oldWatcher);
+                });
+                assertTrue(leaving.await(5, TimeUnit.SECONDS));
+                try {
+                    left.get(200, TimeUnit.MILLISECONDS);
+                } catch (TimeoutException expected) {
+                    // A leave can wait for the join's map update to finish.
+                }
+                finishJoin.countDown();
+                left.get(5, TimeUnit.SECONDS);
+                joined.get(5, TimeUnit.SECONDS);
+            } finally {
+                finishJoin.countDown();
+            }
+        }
+        assertEquals(1, rooms.watcherCount(LISTING));
+        assertTrue(rooms.watchers(LISTING).contains(newWatcher));
     }
 
     @Test

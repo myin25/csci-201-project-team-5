@@ -1,9 +1,17 @@
 package edu.usc.team5.service;
 
+import edu.usc.team5.dao.AuctionParticipantDAO;
+import edu.usc.team5.dao.AuctionQueueDAO;
+import edu.usc.team5.dao.BalanceDAO;
 import edu.usc.team5.dao.ListingDAO;
+import edu.usc.team5.dao.TicketDAO;
+import edu.usc.team5.dao.TransactionDAO;
+import edu.usc.team5.model.AuctionOutcome;
 import edu.usc.team5.model.BidRejection;
 import edu.usc.team5.model.BidResult;
 import edu.usc.team5.model.Listing;
+import edu.usc.team5.model.ListingStatus;
+import edu.usc.team5.servlet.ApiException;
 import edu.usc.team5.util.Clock;
 import edu.usc.team5.util.Db;
 import org.junit.jupiter.api.AfterAll;
@@ -31,7 +39,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -208,6 +218,160 @@ class BidConcurrencyIntegrationTest {
         }
     }
 
+    @Test
+    void simultaneousBidsByOneUserShareTheSameAvailableBalance() throws Exception {
+        Fixture fixture = createFixture(Duration.ofHours(1));
+        int bidderId = fixture.bidderIds.getFirst();
+        int secondGame = 0;
+        int secondListing = 0;
+        try {
+            try (Connection conn = Db.getConnection()) {
+                exec(conn, "UPDATE Users SET balance = 100 WHERE user_id = ?", bidderId);
+                secondGame = (int) insert(conn,
+                    "INSERT INTO Games (opponent, game_date, location) VALUES (?, ?, ?)",
+                    "other-" + TAG, utc(Clock.now().plus(Duration.ofDays(31))), "Coliseum");
+                secondListing = (int) insert(conn,
+                    "INSERT INTO Listings (seller_id, game_id, section, seat_row, quantity, "
+                    + "starting_price, current_price, start_time, end_time, status) "
+                    + "SELECT seller_id, ?, section, seat_row, quantity, starting_price, current_price, "
+                    + "start_time, end_time, status FROM Listings WHERE listing_id = ?",
+                    secondGame, fixture.listingId);
+            }
+
+            int otherListing = secondListing;
+            CyclicBarrier gate = new CyclicBarrier(2);
+            try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+                Future<BidResult> first = pool.submit(() -> {
+                    gate.await(20, TimeUnit.SECONDS);
+                    return bidService.placeBid(bidderId, fixture.listingId, new BigDecimal("80.00"));
+                });
+                Future<BidResult> second = pool.submit(() -> {
+                    gate.await(20, TimeUnit.SECONDS);
+                    return bidService.placeBid(bidderId, otherListing, new BigDecimal("80.00"));
+                });
+                List<BidResult> results = List.of(first.get(30, TimeUnit.SECONDS),
+                    second.get(30, TimeUnit.SECONDS));
+                assertEquals(1, results.stream().filter(BidResult::accepted).count());
+                assertSame(BidRejection.INSUFFICIENT_BALANCE,
+                    results.stream().filter(result -> !result.accepted()).findFirst().orElseThrow().rejection());
+            }
+        } finally {
+            try (Connection conn = Db.getConnection()) {
+                if (secondListing != 0) {
+                    deleteListing(conn, secondListing);
+                }
+                if (secondGame != 0) {
+                    exec(conn, "DELETE FROM Games WHERE game_id = ?", secondGame);
+                }
+            } finally {
+                cleanUp(fixture);
+            }
+        }
+    }
+
+    @Test
+    void otherTabHeartbeatsKeepTheSeatAndQueuePositionUntilTheyStop() throws Exception {
+        Fixture fixture = createFixture(Duration.ofHours(1));
+        int seated = fixture.bidderIds.get(0);
+        int waiting = fixture.bidderIds.get(1);
+        Instant now = Clock.now();
+        AuctionRoomService rooms = new AuctionRoomService();
+        try {
+            Db.inTransaction(conn -> {
+                listingDao.findForUpdate(conn, fixture.listingId);
+                new AuctionParticipantDAO().add(conn, fixture.listingId, seated, now);
+                new AuctionQueueDAO().enqueue(conn, fixture.listingId, waiting, now);
+                return null;
+            });
+
+            Clock.setFixed(now.plusSeconds(45));
+            rooms.heartbeat(fixture.listingId, seated);
+            rooms.heartbeat(fixture.listingId, waiting);
+            Clock.setFixed(now.plusSeconds(65));
+            rooms.sweepIdleSeats();
+
+            assertTrue(rooms.seatFor(fixture.listingId, seated).admitted());
+            assertEquals(1, rooms.seatFor(fixture.listingId, waiting).position());
+
+            Clock.setFixed(now.plusSeconds(110));
+            rooms.sweepIdleSeats();
+            assertFalse(rooms.seatFor(fixture.listingId, seated).admitted());
+            assertEquals(0, rooms.seatFor(fixture.listingId, waiting).position());
+        } finally {
+            Clock.reset();
+            cleanUp(fixture);
+        }
+    }
+
+    @Test
+    void missingTicketRollsBackSettlementAndARepairedListingCanSettle() throws Exception {
+        Fixture fixture = createFixture(Duration.ofSeconds(-60));
+        int winner = fixture.bidderIds.getFirst();
+        AuctionCloserService closer = new AuctionCloserService();
+        BalanceDAO balances = new BalanceDAO();
+        TransactionDAO transactions = new TransactionDAO();
+        BigDecimal price = new BigDecimal("80.00");
+        try {
+            try (Connection conn = Db.getConnection()) {
+                exec(conn, "UPDATE Listings SET highest_bidder_id = ?, current_price = ? WHERE listing_id = ?",
+                    winner, price, fixture.listingId);
+                insert(conn, "INSERT INTO Bids (listing_id, bidder_id, amount, created_at) VALUES (?, ?, ?, ?)",
+                    fixture.listingId, winner, price, utc(Clock.now().minusSeconds(120)));
+            }
+            BigDecimal before = balances.find(winner).orElseThrow();
+            BigDecimal sellerBefore = balances.find(fixture.sellerId).orElseThrow();
+
+            assertThrows(SQLException.class, () -> closer.closeListing(fixture.listingId));
+            assertEquals(before, balances.find(winner).orElseThrow());
+            assertEquals(sellerBefore, balances.find(fixture.sellerId).orElseThrow());
+            assertTrue(transactions.findByListing(fixture.listingId).isEmpty());
+            assertEquals(ListingStatus.ACTIVE, listingDao.find(fixture.listingId).orElseThrow().getStatus());
+
+            try (Connection conn = Db.getConnection()) {
+                insert(conn, "INSERT INTO Tickets (listing_id, owner_id, status) VALUES (?, ?, 'LISTED')",
+                    fixture.listingId, fixture.sellerId);
+            }
+            assertEquals(AuctionOutcome.Ending.SOLD, closer.closeListing(fixture.listingId).ending());
+            assertEquals(before.subtract(price), balances.find(winner).orElseThrow());
+            assertEquals(sellerBefore.add(price), balances.find(fixture.sellerId).orElseThrow());
+            assertEquals(1, new TicketDAO().findOwnedBy(winner).size());
+        } finally {
+            cleanUp(fixture);
+        }
+    }
+
+    @Test
+    void simultaneousDepositsCannotExceedTheBalanceCap() throws Exception {
+        Fixture fixture = createFixture(Duration.ofHours(1));
+        int user = fixture.bidderIds.getFirst();
+        try {
+            try (Connection conn = Db.getConnection()) {
+                exec(conn, "UPDATE Users SET balance = 999950.00 WHERE user_id = ?", user);
+            }
+            AccountService accounts = new AccountService();
+            CyclicBarrier gate = new CyclicBarrier(2);
+            Callable<Boolean> deposit = () -> {
+                gate.await(20, TimeUnit.SECONDS);
+                try {
+                    accounts.addFunds(user, new BigDecimal("50.00"));
+                    return true;
+                } catch (ApiException e) {
+                    assertEquals(400, e.getStatus());
+                    return false;
+                }
+            };
+
+            try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+                Future<Boolean> first = pool.submit(deposit);
+                Future<Boolean> second = pool.submit(deposit);
+                assertTrue(first.get(30, TimeUnit.SECONDS) ^ second.get(30, TimeUnit.SECONDS));
+            }
+            assertEquals(AccountService.MAX_BALANCE, new BalanceDAO().find(user).orElseThrow());
+        } finally {
+            cleanUp(fixture);
+        }
+    }
+
     // ---------------------------------------------------------------- running two bids at once
 
     /** Runs two bids that are released at the same instant, and returns both results. */
@@ -260,7 +424,7 @@ class BidConcurrencyIntegrationTest {
                 "INSERT INTO Listings (seller_id, game_id, section, seat_row, quantity, "
                 + "starting_price, current_price, start_time, end_time, status) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')",
-                sellerId, gameId, "12B", "4", 2, new BigDecimal("50.00"),
+                sellerId, gameId, "12B", "4", 1, new BigDecimal("50.00"),
                 new BigDecimal("50.00"), utc(now.minus(Duration.ofHours(1))),
                 utc(now.plus(untilEnd)));
 
@@ -288,16 +452,10 @@ class BidConcurrencyIntegrationTest {
             List<Integer> users = new ArrayList<>(fixture.bidderIds);
             users.add(fixture.sellerId);
 
-            exec(conn, "DELETE FROM AuctionParticipants WHERE listing_id = ?", fixture.listingId);
-            exec(conn, "DELETE FROM AuctionQueue WHERE listing_id = ?", fixture.listingId);
-            exec(conn, "DELETE FROM Bids WHERE listing_id = ?", fixture.listingId);
-            exec(conn, "DELETE FROM Transactions WHERE listing_id = ?", fixture.listingId);
-            exec(conn, "DELETE FROM Tickets WHERE listing_id = ?", fixture.listingId);
             for (int userId : users) {
                 exec(conn, "DELETE FROM Notifications WHERE user_id = ?", userId);
             }
-            // The listing points at the winning bidder, so it has to go before the users do.
-            exec(conn, "DELETE FROM Listings WHERE listing_id = ?", fixture.listingId);
+            deleteListing(conn, fixture.listingId);
             for (int userId : users) {
                 exec(conn, "DELETE FROM Users WHERE user_id = ?", userId);
             }
@@ -307,6 +465,15 @@ class BidConcurrencyIntegrationTest {
             // the test. Rows are tagged with this run, so leftovers are easy to spot.
             System.err.println("Could not clean up " + TAG + ": " + e.getMessage());
         }
+    }
+
+    private void deleteListing(Connection conn, int listingId) throws SQLException {
+        exec(conn, "DELETE FROM AuctionParticipants WHERE listing_id = ?", listingId);
+        exec(conn, "DELETE FROM AuctionQueue WHERE listing_id = ?", listingId);
+        exec(conn, "DELETE FROM Bids WHERE listing_id = ?", listingId);
+        exec(conn, "DELETE FROM Transactions WHERE listing_id = ?", listingId);
+        exec(conn, "DELETE FROM Tickets WHERE listing_id = ?", listingId);
+        exec(conn, "DELETE FROM Listings WHERE listing_id = ?", listingId);
     }
 
     private long countBids(int listingId) throws SQLException {

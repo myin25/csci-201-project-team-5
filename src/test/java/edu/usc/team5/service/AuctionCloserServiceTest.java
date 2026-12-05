@@ -85,6 +85,7 @@ class AuctionCloserServiceTest {
             .thenReturn(500L);
         when(bids.findOtherBidderIds(any(), anyInt(), any())).thenReturn(List.of());
         when(listings.finish(any(), anyInt(), any())).thenReturn(1);
+        when(tickets.transferListedTicket(conn, LISTING, SELLER, WINNER)).thenReturn(1);
     }
 
     @AfterEach
@@ -121,13 +122,38 @@ class AuctionCloserServiceTest {
     // ---------------------------------------------------------------- fixtures
 
     private Listing ended(Integer leaderId, String currentPrice, ListingStatus status) {
-        return new Listing(LISTING, SELLER, 3, "12B", "4", 2, new BigDecimal("50.00"),
+        return new Listing(LISTING, SELLER, 3, "12B", "4", 1, new BigDecimal("50.00"),
             new BigDecimal(currentPrice), leaderId, NOW.minus(Duration.ofHours(2)),
             NOW.minus(Duration.ofSeconds(1)), status);
     }
 
     private void listingIs(Listing listing) throws SQLException {
         when(listings.findForUpdate(conn, LISTING)).thenReturn(Optional.of(listing));
+    }
+
+    @Test
+    void legacyBundleExpiresAndReturnsTicketsWithoutChargingTheBidder() throws SQLException {
+        listingIs(new Listing(LISTING, SELLER, 3, "12B", "4", 2, new BigDecimal("50.00"),
+            PRICE, WINNER, NOW.minusSeconds(300), NOW.minusSeconds(1), ListingStatus.ACTIVE));
+        when(bids.findOtherBidderIds(conn, LISTING, null)).thenReturn(List.of(WINNER));
+
+        assertEquals(AuctionOutcome.Ending.EXPIRED, closer.closeLocked(conn, LISTING).ending());
+        verify(tickets).returnToSeller(conn, LISTING, SELLER);
+        verify(notifier).bundleExpired(conn, WINNER, LISTING);
+        verifyNoInteractions(transactions, balances);
+    }
+
+    @Test
+    void olderWinningBidDoesNotBuyASecondTicketForTheSameGame() throws SQLException {
+        listingIs(ended(WINNER, "85.00", ListingStatus.ACTIVE));
+        when(tickets.countOwnedForGame(conn, WINNER, 3)).thenReturn(1L);
+
+        assertEquals(AuctionOutcome.Ending.DUPLICATE_TICKET, closer.closeLocked(conn, LISTING).ending());
+        verify(listings).finish(conn, LISTING, ListingStatus.EXPIRED);
+        verify(tickets).returnToSeller(conn, LISTING, SELLER);
+        verify(notifier).duplicateTicket(conn, WINNER, LISTING);
+        verifyNoInteractions(transactions);
+        verify(balances, never()).debitIfSufficient(any(), anyInt(), any());
     }
 
     // ---------------------------------------------------------------- sold
@@ -148,7 +174,7 @@ class AuctionCloserServiceTest {
         // The money leaves the winner and arrives with the seller: both halves, same amount.
         verify(balances).debitIfSufficient(conn, WINNER, PRICE);
         verify(balances).credit(conn, SELLER, PRICE);
-        verify(tickets).transferToBuyer(conn, LISTING, WINNER);
+        verify(tickets).transferListedTicket(conn, LISTING, SELLER, WINNER);
         verify(tickets, never()).returnToSeller(any(), anyInt(), anyInt());
         verify(listings).finish(conn, LISTING, ListingStatus.SOLD);
         verify(transactions).updateStatus(conn, 500L, PaymentStatus.COMPLETED);
@@ -207,7 +233,7 @@ class AuctionCloserServiceTest {
 
         // Above all: the seller must not be paid money that was never taken.
         verify(balances, never()).credit(any(), anyInt(), any());
-        verify(tickets, never()).transferToBuyer(any(), anyInt(), anyInt());
+        verify(tickets, never()).transferListedTicket(any(), anyInt(), anyInt(), anyInt());
         verify(tickets).returnToSeller(conn, LISTING, SELLER);
         verify(transactions).updateStatus(conn, 500L, PaymentStatus.FAILED);
         verify(listings).finish(conn, LISTING, ListingStatus.EXPIRED);

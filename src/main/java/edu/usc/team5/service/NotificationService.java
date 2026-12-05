@@ -213,7 +213,7 @@ public class NotificationService implements AuctionNotifier {
     // ---------------------------------------------------------------- listing removed by an admin
 
     /**
-     * Tells a seller or bidder that an admin removed a listing. Runs inside the removal's
+     * Tells a seller or participant that an admin removed a listing. Runs inside the removal's
      * transaction, like the auction notices below, so nobody is told about a removal that
      * then rolled back.
      */
@@ -223,7 +223,7 @@ public class NotificationService implements AuctionNotifier {
         if (isSeller) {
             message = "An admin removed your listing. The tickets are back in your account.";
         } else {
-            message = "An admin removed a listing you bid on. No money was taken.";
+            message = "An admin removed an auction you joined. No funds were taken.";
         }
         sendInTransaction(conn, userId, NotificationType.LISTING_REMOVED, listingId, message);
     }
@@ -253,7 +253,7 @@ public class NotificationService implements AuctionNotifier {
     @Override
     public void expired(Connection conn, int sellerId, int listingId) throws SQLException {
         sendInTransaction(conn, sellerId, NotificationType.EXPIRED, listingId,
-            "Your listing ended with no bids. The tickets are back in your account.");
+            "Your listing ended without a sale. The tickets are back in your account.");
     }
 
     @Override
@@ -262,6 +262,18 @@ public class NotificationService implements AuctionNotifier {
         sendInTransaction(conn, userId, NotificationType.EXPIRED, listingId,
             "An auction you were leading at " + money(amount)
             + " could not be completed because your balance did not cover it.");
+    }
+
+    @Override
+    public void duplicateTicket(Connection conn, int userId, int listingId) throws SQLException {
+        sendInTransaction(conn, userId, NotificationType.EXPIRED, listingId,
+            "Your purchase could not complete because you already have a ticket for this game.");
+    }
+
+    @Override
+    public void bundleExpired(Connection conn, int userId, int listingId) throws SQLException {
+        sendInTransaction(conn, userId, NotificationType.EXPIRED, listingId,
+            "An auction you bid on ended without a sale because the listing contained multiple tickets.");
     }
 
     @Override

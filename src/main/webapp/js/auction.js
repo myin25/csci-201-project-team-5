@@ -1,10 +1,8 @@
 /*
  * The live auction page.
  *
- * One WebSocket drives everything. The page loads its first state over HTTP so it can render
- * before the socket is up, then opens ws://.../ws/auctions/{id} and from that point on only
- * reacts to pushed messages: a new bid, an extended end time, a queue position, the final
- * result. Nothing polls.
+ * WebSocket updates arrive immediately from the server this browser is connected to.
+ * The page also checks the shared auction state for updates from other servers.
  *
  * Three things here are less obvious than they look, and each has a comment where it happens:
  *   - the countdown runs off a server-sent "seconds left", not off the browser clock
@@ -61,7 +59,10 @@
     secondsLeft: 0,
     endedLocally: false,
     admitted: false,
+    bidBlockReason: null,
     minimumBid: null,
+    currentPrice: null,
+    hasBid: false,
     // Distinct bidder ids seen on this page, plus the count the server reported at load, so
     // "N bidders" matches the server's COUNT(DISTINCT bidder_id).
     bidderIds: new Set(),
@@ -69,16 +70,27 @@
     antiSnipeSeconds: 180,
     heartbeatSeconds: 20,
     socket: null,
+    connected: false,
     reconnectAttempts: 0,
+    reconnectTimer: null,
+    refreshTimer: null,
+    refreshing: false,
+    seatVersion: 0,
     tickTimer: null,
     heartbeatTimer: null
   };
 
   var FEED_LIMIT = 40;
+  var SUMMARY_INTERVAL_MS = 5000;
 
   // ---------------------------------------------------------------- first paint over HTTP
 
-  fetch('api/auctions/' + listingId, { credentials: 'same-origin' })
+  function fetchAuction(summaryOnly) {
+    var url = 'api/auctions/' + listingId + (summaryOnly ? '?view=summary' : '');
+    return fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+  }
+
+  fetchAuction()
     .then(function (res) {
       if (!res.ok) { throw new Error('Could not load auction ' + listingId); }
       return res.json();
@@ -86,8 +98,6 @@
     .then(function (data) {
       state.antiSnipeSeconds = data.antiSnipeSeconds || state.antiSnipeSeconds;
       state.heartbeatSeconds = data.heartbeatSeconds || state.heartbeatSeconds;
-      state.minimumBid = data.minimumBid;
-
       el.title.textContent = 'Section ' + data.section + ', row ' + data.row + ' - '
         + data.quantity + (data.quantity === 1 ? ' ticket' : ' tickets');
       el.seatDetail.textContent = 'Starting price $' + data.startingPrice
@@ -101,14 +111,22 @@
 
       if (data.status !== 'ACTIVE' || !data.active) {
         showEnded('This auction has already ended.');
+      } else if (data.quantity > 1) {
+        state.bidBlockReason = 'This listing contains multiple tickets and cannot accept bids.';
+        lockBidding(state.bidBlockReason);
       } else if (data.isSeller) {
         // The server rejects a seller bidding on their own listing. Saying so up front is
         // kinder than letting them type an amount and be refused.
-        lockBidding('This is your listing. Sellers cannot bid on their own tickets.');
+        state.bidBlockReason = 'This is your listing. Sellers cannot bid on their own tickets.';
+        lockBidding(state.bidBlockReason);
+      } else if (data.verified === false) {
+        state.bidBlockReason = 'Verify your USC email before bidding.';
+        lockBidding(state.bidBlockReason);
       } else if (typeof data.admitted === 'boolean') {
         setSeat(data.admitted, data.queuePosition, data.queueLength);
       } else {
-        lockBidding('Log in to place a bid.');
+        state.bidBlockReason = 'Log in to place a bid.';
+        lockBidding(state.bidBlockReason);
       }
 
       if (data.isAdmin && data.status === 'ACTIVE' && data.active) {
@@ -116,7 +134,10 @@
       }
 
       loadHistory();
-      connect();
+      if (!state.endedLocally) {
+        connect();
+        startStatusChecks();
+      }
     })
     .catch(function (err) {
       el.title.textContent = 'Could not load this auction';
@@ -124,16 +145,16 @@
       console.error(err);
     });
 
-  /** The bids already placed, so the feed is not empty on arrival. */
+  /** Add recent bids, including any missed while watching on another server. */
   function loadHistory() {
-    fetch('api/bids?listingId=' + listingId, { credentials: 'same-origin' })
+    fetch('api/bids?listingId=' + listingId, { credentials: 'same-origin', cache: 'no-store' })
       .then(function (res) { return res.ok ? res.json() : { bids: [] }; })
       .then(function (data) {
         (data.bids || []).forEach(function (bid) {
           addFeedRow(bid.amount, bid.bidderId, bid.createdAt, false);
           state.bidderIds.add(bid.bidderId);
         });
-        state.bidderCount = data.bidderCount || 0;
+        state.bidderCount = Math.max(state.bidderCount, data.bidderCount || 0);
         setBidders(Math.max(state.bidderIds.size, state.bidderCount));
       })
       .catch(function () { /* The feed is a nicety; the price and clock matter more. */ });
@@ -142,18 +163,22 @@
   // ---------------------------------------------------------------- the socket
 
   function connect() {
+    if (state.endedLocally) { return; }
     var scheme = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
     var base = window.location.pathname.replace(/\/[^/]*$/, '');
     var socket = new WebSocket(scheme + window.location.host + base + '/ws/auctions/' + listingId);
     state.socket = socket;
 
     socket.onopen = function () {
+      if (state.socket !== socket) { return; }
+      state.connected = true;
       state.reconnectAttempts = 0;
       setConnection('live', 'Live');
       startHeartbeat();
     };
 
     socket.onmessage = function (event) {
+      if (state.socket !== socket) { return; }
       var message;
       try {
         message = JSON.parse(event.data);
@@ -164,6 +189,9 @@
     };
 
     socket.onclose = function () {
+      if (state.socket !== socket) { return; }
+      state.socket = null;
+      state.connected = false;
       stopHeartbeat();
       if (state.endedLocally) {
         // The server closes the room when the auction ends. That is not a dropped
@@ -172,10 +200,13 @@
         return;
       }
       setConnection('offline', 'Reconnecting...');
+      refreshAuction();
       scheduleReconnect();
     };
 
-    socket.onerror = function () { setConnection('offline', 'Reconnecting...'); };
+    socket.onerror = function () {
+      if (state.socket === socket) { setConnection('offline', 'Reconnecting...'); }
+    };
   }
 
   /**
@@ -185,7 +216,61 @@
   function scheduleReconnect() {
     var delay = Math.min(15000, 1000 * Math.pow(2, state.reconnectAttempts));
     state.reconnectAttempts += 1;
-    window.setTimeout(connect, delay);
+    state.reconnectTimer = window.setTimeout(function () {
+      state.reconnectTimer = null;
+      connect();
+    }, delay);
+  }
+
+  function startStatusChecks() {
+    var lastFullCheck = Date.now();
+    state.refreshTimer = window.setInterval(function () {
+      if (document.hidden) { return; }
+      var now = Date.now();
+      var needsSeatCheck = !state.connected || (!state.bidBlockReason && !state.admitted);
+      var full = needsSeatCheck && now - lastFullCheck >= state.heartbeatSeconds * 1000;
+      if (full) {
+        lastFullCheck = now;
+      }
+      refreshAuction(!full);
+    }, SUMMARY_INTERVAL_MS);
+  }
+
+  async function refreshAuction(summaryOnly) {
+    if (state.endedLocally || state.refreshing) { return; }
+    state.refreshing = true;
+    var seatVersion = state.seatVersion;
+    try {
+      var response = await fetchAuction(summaryOnly);
+      if (state.endedLocally || !state.refreshTimer) { return; }
+      if (response.status === 404) {
+        showEnded('This auction is no longer available.');
+        return;
+      }
+      if (!response.ok) { return; }
+      var data = await response.json();
+      if (state.endedLocally || !state.refreshTimer) { return; }
+      var priorPrice = state.currentPrice;
+      var hadBid = state.hasBid;
+      if (setPrice(data.currentPrice, data.highestBidderId, data.isHighestBidder)) {
+        setSecondsLeft(data.secondsLeft);
+        if (state.hasBid && (!hadBid || state.currentPrice > priorPrice)) {
+          loadHistory();
+        }
+      }
+      if (data.status !== 'ACTIVE' || !data.active) {
+        showEnded(data.status === 'CANCELLED' ? 'An admin removed this listing.' : 'This auction has ended.');
+        return;
+      }
+      if (seatVersion === state.seatVersion && typeof data.admitted === 'boolean'
+          && (!state.admitted || !data.admitted)) {
+        setSeat(data.admitted, data.queuePosition, data.queueLength);
+      }
+    } catch (error) {
+      // The connection can still be down. A later status check will retry.
+    } finally {
+      state.refreshing = false;
+    }
   }
 
   function send(payload) {
@@ -199,6 +284,7 @@
   /** Tells the server this browser is still here, so the bidding seat is not swept. */
   function startHeartbeat() {
     stopHeartbeat();
+    if (state.bidBlockReason || state.endedLocally) { return; }
     state.heartbeatTimer = window.setInterval(function () {
       send({ action: 'heartbeat' });
     }, state.heartbeatSeconds * 1000);
@@ -216,16 +302,18 @@
   function handle(message) {
     switch (message.type) {
       case 'STATE':
-        setPrice(message.currentPrice, message.highestBidderId);
-        setSecondsLeft(message.secondsLeft);
+        if (setPrice(message.currentPrice, message.highestBidderId)) {
+          setSecondsLeft(message.secondsLeft);
+        }
         setWatchers(message.watchers);
         if (typeof message.admitted === 'boolean') {
+          state.seatVersion += 1;
           setSeat(message.admitted, message.queuePosition, message.queueLength);
         }
         break;
 
       case 'BID_PLACED':
-        setPrice(message.currentPrice, message.highestBidderId);
+        if (!setPrice(message.currentPrice, message.highestBidderId)) { break; }
         setSecondsLeft(message.secondsLeft);
         addFeedRow(message.currentPrice, message.highestBidderId, null, true);
         countBidder(message.highestBidderId);
@@ -242,6 +330,7 @@
         break;
 
       case 'QUEUE_UPDATE':
+        state.seatVersion += 1;
         setSeat(message.admitted, message.queuePosition, message.queueLength);
         if (message.message) { el.queueDetail.textContent = message.message; }
         break;
@@ -263,6 +352,7 @@
 
   el.form.addEventListener('submit', function (event) {
     event.preventDefault();
+    if (state.endedLocally || !state.admitted) { return; }
     clearError();
 
     var text = el.amount.value.trim();
@@ -301,9 +391,10 @@
           showError(result.body.error || 'That bid was not accepted.');
           return;
         }
-        setPrice(result.body.currentPrice, null, true);
-        setSecondsLeft(result.body.secondsLeft);
-        el.extended.hidden = !result.body.extended;
+        if (setPrice(result.body.currentPrice, null, true)) {
+          setSecondsLeft(result.body.secondsLeft);
+          el.extended.hidden = !result.body.extended;
+        }
       })
       .catch(function () { showError('We could not reach the server. Try again.'); })
       .then(function () {
@@ -361,10 +452,19 @@
   // ---------------------------------------------------------------- rendering
 
   function setPrice(amount, leaderId, isMine) {
-    if (amount === null || amount === undefined) { return; }
+    if (state.endedLocally || amount === null || amount === undefined) { return false; }
+    var price = Number(amount);
+    var hasBid = !!(leaderId || isMine);
+    // Accepted prices only rise. The first bid can match the starting price.
+    if (state.currentPrice !== null
+        && (price < state.currentPrice || (price === state.currentPrice && state.hasBid && !hasBid))) {
+      return false;
+    }
+    state.currentPrice = price;
+    state.hasBid = hasBid;
     el.price.textContent = '$' + amount;
-    state.minimumBid = nextCent(amount);
-    el.hint.textContent = 'Next bid must be at least $' + state.minimumBid + '.';
+    state.minimumBid = hasBid ? nextCent(amount) : price.toFixed(2);
+    el.hint.textContent = state.bidBlockReason || 'Next bid must be at least $' + state.minimumBid + '.';
     if (isMine) {
       el.leader.textContent = 'You are the highest bidder.';
     } else if (leaderId) {
@@ -372,6 +472,7 @@
     } else {
       el.leader.textContent = 'No bids yet.';
     }
+    return true;
   }
 
   /** "55.50" becomes "55.51". Done on strings so no cent is lost to floating point. */
@@ -381,8 +482,13 @@
   }
 
   function setSeat(admitted, position, queueLength) {
-    state.admitted = !!admitted;
     if (state.endedLocally) { return; }
+    if (state.bidBlockReason) {
+      el.queue.hidden = true;
+      lockBidding(state.bidBlockReason);
+      return;
+    }
+    state.admitted = !!admitted;
 
     if (state.admitted) {
       el.queue.hidden = true;
@@ -393,15 +499,13 @@
     }
 
     el.queue.hidden = false;
-    // A queue position means the 100 seats are taken. No position means a guest, who the
-    // server sends as "waiting at 0"; telling them the auction is full would be wrong.
     if (position > 0) {
       el.queueHeadline.textContent = 'This auction is full.';
       el.queueDetail.textContent = 'You are number ' + position + ' of ' + queueLength
         + ' waiting. You can bid as soon as a spot opens up.';
     } else {
-      el.queueHeadline.textContent = 'You are watching.';
-      el.queueDetail.textContent = 'Log in to take a seat and place bids.';
+      el.queueHeadline.textContent = 'Waiting for a bidding seat.';
+      el.queueDetail.textContent = 'You can watch the auction while waiting for a seat.';
     }
     lockBidding(null);
   }
@@ -428,12 +532,33 @@
       window.clearInterval(state.tickTimer);
       state.tickTimer = null;
     }
+    disconnect();
+    setConnection('offline', 'Auction ended');
+  }
+
+  function disconnect() {
     stopHeartbeat();
+    if (state.reconnectTimer !== null) {
+      window.clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+    }
+    if (state.refreshTimer !== null) {
+      window.clearInterval(state.refreshTimer);
+      state.refreshTimer = null;
+    }
+    var socket = state.socket;
+    state.socket = null;
+    state.connected = false;
+    if (socket) { socket.close(); }
   }
 
   function addFeedRow(amount, bidderId, isoTime, fresh) {
+    var price = Number(amount);
+    var rows = Array.from(el.feed.children);
+    if (rows.some(function (row) { return Number(row.dataset.price) === price; })) { return; }
     el.feedEmpty.hidden = true;
     var row = document.createElement('li');
+    row.dataset.price = amount;
     if (fresh) { row.className = 'fresh'; }
 
     var who = document.createElement('span');
@@ -450,13 +575,9 @@
     row.appendChild(who);
     row.appendChild(when);
     row.appendChild(value);
-    // A live bid goes on top. History arrives newest-first already, so appending it keeps that
-    // order instead of reversing it.
-    if (fresh) {
-      el.feed.insertBefore(row, el.feed.firstChild);
-    } else {
-      el.feed.appendChild(row);
-    }
+    // Bid amounts increase strictly, so sorting by price keeps delayed updates in order.
+    var next = rows.find(function (item) { return Number(item.dataset.price) < price; });
+    el.feed.insertBefore(row, next || null);
 
     // A busy auction would otherwise grow the list without limit.
     while (el.feed.children.length > FEED_LIMIT) {
@@ -529,7 +650,7 @@
       })
       .then(function (result) {
         if (result.ok) {
-          showEnded('You removed this listing. The seller and every bidder were notified.');
+          showEnded('You removed this listing. The seller and affected participants were notified.');
         } else {
           var message = 'Could not remove this listing.';
           if (result.body && result.body.error) {
@@ -550,12 +671,16 @@
       });
   });
 
-  // A browser closing the page should give its bidding seat up at once rather than waiting for
-  // the idle sweep, so the next person in the queue gets in sooner.
-  window.addEventListener('pagehide', function () {
-    if (state.socket) { state.socket.close(); }
-    if (navigator.sendBeacon) {
-      navigator.sendBeacon('api/auctions/' + listingId + '/leave');
+  // Close this tab's socket. The account keeps its seat while another tab sends heartbeats.
+  window.addEventListener('pagehide', disconnect);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && state.refreshTimer !== null) { refreshAuction(); }
+  });
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted && !state.endedLocally) {
+      connect();
+      startStatusChecks();
+      refreshAuction();
     }
   });
 })();

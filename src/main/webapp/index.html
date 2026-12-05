@@ -34,11 +34,12 @@
     </div>
     <div class="nav-account" id="nav-user" hidden>
       <span id="nav-greeting" class="greeting"></span>
-      <button type="button" id="logout" class="btn btn-outline">Log out</button>
+      <button type="button" class="btn btn-outline" data-logout="index.html">Log out</button>
     </div>
   </header>
 
   <main class="page">
+    <p id="logout-error" class="status" role="alert" hidden></p>
     <h1 class="headline">Your next game starts here.</h1>
     <p class="subhead">Buy and sell USC football tickets with fellow Trojans.</p>
 
@@ -105,6 +106,7 @@
     <span>Simulated payments · USC students only</span>
   </footer>
 
+  <script src="js/api.js"></script>
   <script src="js/home.js"></script>
 </body>
 </html>

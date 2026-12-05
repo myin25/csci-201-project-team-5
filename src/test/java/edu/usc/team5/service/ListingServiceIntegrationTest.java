@@ -78,6 +78,7 @@ class ListingServiceIntegrationTest {
             "Test",
             "Seller"
         );
+        db.verifyUser(sellerId);
 
         // The game starts tomorrow, leaving enough time for a valid auction.
         Instant now = Instant.now();
@@ -93,7 +94,7 @@ class ListingServiceIntegrationTest {
         input.gameId = gameId;
         input.section = "101";
         input.seatRow = "A";
-        input.quantity = 2;
+        input.quantity = 1;
         input.startingPrice = new BigDecimal("50.00");
         input.endTime = now.plusSeconds(3600);
 
@@ -109,7 +110,7 @@ class ListingServiceIntegrationTest {
         assertEquals(gameId, saved.getGameId());
         assertEquals("101", saved.getSection());
         assertEquals("A", saved.getSeatRow());
-        assertEquals(2, saved.getQuantity());
+        assertEquals(1, saved.getQuantity());
 
         // Compare monetary values numerically, regardless of decimal scale.
         assertEquals(0,
@@ -124,8 +125,8 @@ class ListingServiceIntegrationTest {
         assertEquals(ListingStatus.ACTIVE, saved.getStatus());
         assertNull(saved.getHighestBidderId());
 
-        // Creating a listing for two tickets should give the seller two tickets.
-        assertEquals(2, db.getUserTickets(sellerId).size());
+        // The listing creates one ticket owned by the seller.
+        assertEquals(1, db.getUserTickets(sellerId).size());
 
         // The listing must also be retrievable through its associated game,
         // which is how the calendar retrieves listings for an event.

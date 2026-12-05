@@ -126,6 +126,7 @@ CREATE TABLE auctionqueue (
   user_id    INT         NOT NULL REFERENCES users(user_id),
   position   INT         NOT NULL,
   joined_at  TIMESTAMP   NOT NULL,
+  last_active_at TIMESTAMP NOT NULL DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'UTC'),
   status     VARCHAR(10) NOT NULL CHECK (status IN ('WAITING','ADMITTED','LEFT')),
   CONSTRAINT uq_queue_listing_user UNIQUE (listing_id, user_id)
 );

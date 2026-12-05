@@ -97,16 +97,26 @@ function seatText(row) {
   return 'Section ' + row.section + ' · Row ' + row.row + ' · ' + tickets;
 }
 
-// Any element with a data-logout attribute becomes a "Log out" button: it ends the session and
-// goes to the sign-in page. Example: <a href="login.html" data-logout>Log out</a>
+// Logout controls navigate only after the server confirms the session ended.
 document.addEventListener('click', async (event) => {
   const button = event.target.closest('[data-logout]');
   if (!button) return;
   event.preventDefault();
+  if (button.getAttribute('aria-disabled') === 'true') return;
+  const status = document.getElementById('logout-error');
+  button.setAttribute('aria-disabled', 'true');
+  status.hidden = true;
+  status.textContent = '';
   try {
-    await api('api/logout', { method: 'POST', redirectOnGuest: false });
+    const result = await api('api/logout', { method: 'POST', redirectOnGuest: false });
+    if (result?.message !== 'Logged out') {
+      throw new Error('Logout was not confirmed');
+    }
   } catch (error) {
-    // Even if the server could not be reached, leave the page; the session expires on its own.
+    status.textContent = 'Could not log out. Please try again.';
+    status.hidden = false;
+    button.removeAttribute('aria-disabled');
+    return;
   }
-  window.location.href = PAGES.login;
+  window.location.href = button.dataset.logout || PAGES.login;
 });

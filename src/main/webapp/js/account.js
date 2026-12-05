@@ -42,6 +42,7 @@
     setText('profile-name', fullName);
     setText('profile-username', '@' + data.username);
     setText('profile-email', data.email);
+    setText('profile-verification', data.verified ? 'USC verified' : 'USC email not verified');
     setText('balance', money(data.balance));
     setText('balance-available', money(data.availableBalance));
     setText('balance-held', money(data.heldForBids));

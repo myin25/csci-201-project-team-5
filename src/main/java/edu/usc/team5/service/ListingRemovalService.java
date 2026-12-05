@@ -6,12 +6,14 @@ import edu.usc.team5.dao.TicketDAO;
 import edu.usc.team5.model.AuctionOutcome;
 import edu.usc.team5.model.Listing;
 import edu.usc.team5.model.ListingStatus;
+import edu.usc.team5.util.Clock;
 import edu.usc.team5.util.Db;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * An admin removing a listing ("An admin can delete any listing, which removes it for all
@@ -20,7 +22,7 @@ import java.util.Optional;
  * <p>Removing is a lot like closing an auction, so it follows {@link AuctionCloserService}:
  * one transaction that locks the listing row, re-checks it is still ACTIVE, marks it
  * CANCELLED, gives the tickets back to the seller, frees every bidding seat and queue spot,
- * and saves a LISTING_REMOVED notification for the seller and everyone who bid. Because the
+ * and saves a LISTING_REMOVED notification for the seller, participants, and past bidders. Because the
  * row is locked first, a bid arriving at the same moment either lands before the removal or is
  * refused after it; it can never sneak in afterwards.
  *
@@ -102,19 +104,21 @@ public class ListingRemovalService {
         }
         Listing listing = found.get();
 
-        if (!listing.getStatus().acceptsBids()) {
+        if (!listing.isActive() || !Clock.now().isBefore(listings.gameKickoff(conn, listing.getGameId()))) {
             throw new RemovalException(409, "That listing has already ended");
         }
 
         int sellerId = listing.getSellerId();
+        Set<Integer> affectedUsers = new LinkedHashSet<>(rooms.currentParticipantIds(conn, listingId));
+        affectedUsers.addAll(bids.findOtherBidderIds(conn, listingId, sellerId));
+        affectedUsers.remove(sellerId);
         listings.finish(conn, listingId, ListingStatus.CANCELLED);
         tickets.returnToSeller(conn, listingId, sellerId);
         rooms.closeRoom(conn, listingId);
 
         notifications.listingRemoved(conn, sellerId, listingId, true);
-        List<Integer> bidders = bids.findOtherBidderIds(conn, listingId, sellerId);
-        for (int bidderId : bidders) {
-            notifications.listingRemoved(conn, bidderId, listingId, false);
+        for (int userId : affectedUsers) {
+            notifications.listingRemoved(conn, userId, listingId, false);
         }
 
         return AuctionOutcome.cancelled(listingId, sellerId);

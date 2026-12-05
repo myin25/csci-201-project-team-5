@@ -4,6 +4,7 @@ import edu.usc.team5.dao.BalanceDAO;
 import edu.usc.team5.dao.BidDAO;
 import edu.usc.team5.dao.ListingDAO;
 import edu.usc.team5.dao.TicketDAO;
+import edu.usc.team5.dao.UserDAO;
 import edu.usc.team5.model.AuctionSeat;
 import edu.usc.team5.model.Bid;
 import edu.usc.team5.model.BidRejection;
@@ -43,11 +44,8 @@ import java.util.Optional;
  * this the 3-to-5-minute rule. Three minutes is used here, which is the shortest value in that
  * range and so the one that ends auctions soonest while still satisfying it.
  *
- * <p><b>What this class does not do.</b> It checks that a bidder can afford their bid, but it
- * does not reserve the money: a user with $100 can lead two $80 auctions, and the one that
- * closes second will find the balance gone and fail its payment (see
- * {@link AuctionCloserService}). Holding funds across auctions would need an escrow column that
- * the schema does not have, and is worth raising with the team rather than faking here.
+ * <p>Leading bids hold funds until the bidder is outbid or the auction closes. The listing
+ * lock protects the price. The bidder's user row lock protects commitments across auctions.
  */
 public class BidService {
 
@@ -65,20 +63,22 @@ public class BidService {
     private final TicketDAO tickets;
     private final AuctionRoomService rooms;
     private final AuctionNotifier notifier;
+    private final UserDAO users;
 
     public BidService() {
         this(new ListingDAO(), new BidDAO(), new BalanceDAO(), new TicketDAO(),
-            new AuctionRoomService(), NotificationService.getInstance());
+            new AuctionRoomService(), NotificationService.getInstance(), new UserDAO());
     }
 
     public BidService(ListingDAO listings, BidDAO bids, BalanceDAO balances, TicketDAO tickets,
-                      AuctionRoomService rooms, AuctionNotifier notifier) {
+                      AuctionRoomService rooms, AuctionNotifier notifier, UserDAO users) {
         this.listings = listings;
         this.bids = bids;
         this.balances = balances;
         this.tickets = tickets;
         this.rooms = rooms;
         this.notifier = notifier;
+        this.users = users;
     }
 
     /**
@@ -124,12 +124,14 @@ public class BidService {
         if (!listing.getStatus().acceptsBids()) {
             return BidResult.rejected(BidRejection.AUCTION_CLOSED);
         }
+        if (!Validator.isValidQuantity(listing.getQuantity())) {
+            return BidResult.rejected(BidRejection.INVALID_LISTING_QUANTITY);
+        }
 
-        Instant now = Clock.now();
         // The row says ACTIVE but the clock has run out: the closer job has not caught up yet.
         // Rejecting here is what stops a bid landing on an auction that is over in every
         // meaningful sense.
-        if (!now.isBefore(listing.getEndTime())) {
+        if (!Clock.now().isBefore(listing.getEndTime())) {
             return BidResult.rejected(BidRejection.AUCTION_ENDED);
         }
 
@@ -141,10 +143,24 @@ public class BidService {
             return BidResult.rejected(BidRejection.ALREADY_WINNING);
         }
 
-        // One ticket per game, from the high-level requirements. Checked here rather than at
-        // closing time so a user is told before they are on the hook for a bid.
+        // Take the user lock before reading ownership or commitments. Withdrawals and settlement
+        // use the same lock, and other bids by this user cannot read the old commitments.
+        Optional<BigDecimal> balance = balances.findForUpdate(conn, bidderId);
+        if (balance.isEmpty()) {
+            return BidResult.rejected(BidRejection.INSUFFICIENT_BALANCE);
+        }
+        if (!users.isVerified(conn, bidderId)) {
+            return BidResult.rejected(BidRejection.UNVERIFIED);
+        }
+        Instant kickoff = listings.gameKickoff(conn, listing.getGameId());
+        if (!Clock.now().isBefore(kickoff)) {
+            return BidResult.rejected(BidRejection.AUCTION_ENDED);
+        }
         if (tickets.countOwnedForGame(conn, bidderId, listing.getGameId()) > 0) {
             return BidResult.rejected(BidRejection.ALREADY_HAS_TICKET);
+        }
+        if (listings.hasWinningBidForGame(conn, bidderId, listing.getGameId())) {
+            return BidResult.rejected(BidRejection.ALREADY_LEADS_FOR_GAME);
         }
 
         // The 100-bidder cap. Claiming a seat here as well as on page load means a bid posted
@@ -162,13 +178,20 @@ public class BidService {
             return BidResult.rejected(BidRejection.TOO_LOW);
         }
 
-        BigDecimal balance = balances.find(conn, bidderId).orElse(BigDecimal.ZERO);
-        if (balance.compareTo(amount) < 0) {
+        BigDecimal available = balance.get().subtract(balances.heldForWinningBids(conn, bidderId));
+        if (available.compareTo(amount) < 0) {
             return BidResult.rejected(BidRejection.INSUFFICIENT_BALANCE);
         }
 
+        Instant now = Clock.now();
+        if (!now.isBefore(kickoff) || !now.isBefore(listing.getEndTime())) {
+            return BidResult.rejected(BidRejection.AUCTION_ENDED);
+        }
         Instant newEndTime = extendedEndTime(listing.getEndTime(), now);
-        boolean extended = !newEndTime.equals(listing.getEndTime());
+        if (newEndTime.isAfter(kickoff)) {
+            newEndTime = kickoff;
+        }
+        boolean extended = newEndTime.isAfter(listing.getEndTime());
 
         int applied = listings.applyBid(conn, listingId, bidderId, amount, newEndTime);
         if (applied == 0) {

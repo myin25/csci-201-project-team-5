@@ -5,6 +5,8 @@ import edu.usc.team5.model.Game;
 import edu.usc.team5.model.Listing;
 import edu.usc.team5.model.ListingStatus;
 import edu.usc.team5.model.NotificationType;
+import edu.usc.team5.model.User;
+import edu.usc.team5.servlet.ApiException;
 import edu.usc.team5.service.ListingService.NewListing;
 import edu.usc.team5.service.ListingService.InvalidListingException;
 import edu.usc.team5.util.Clock;
@@ -51,6 +53,9 @@ class ListingServiceTest {
         db = mock(DatabaseManager.class);
         notifications = mock(NotificationService.class);
         service = new ListingService(db, notifications);
+        when(db.getUserById(SELLER_ID)).thenReturn(Optional.of(new User(SELLER_ID, "seller",
+            "seller@usc.edu", null, "Test", "Seller", null, true, User.Role.USER,
+            BigDecimal.ZERO, null, NOW)));
 
         // An existing game with kickoff 24 hours from the fixed time.
         Game game = new Game(
@@ -71,6 +76,18 @@ class ListingServiceTest {
         Clock.reset();
     }
 
+    @Test
+    void unverifiedSellerCannotCreateListing() throws Exception {
+        when(db.getUserById(SELLER_ID)).thenReturn(Optional.of(new User(SELLER_ID, "seller",
+            "seller@usc.edu", null, "Test", "Seller", null, false, User.Role.USER,
+            BigDecimal.ZERO, null, NOW)));
+
+        ApiException error = assertThrows(ApiException.class,
+            () -> service.createListing(SELLER_ID, new NewListing()));
+        assertEquals(403, error.getStatus());
+        verify(db, never()).createListing(any());
+    }
+
     /**
      * A valid listing that ends one hour from now.
      * Each test can change an individual field to check a specific rule
@@ -82,7 +99,7 @@ class ListingServiceTest {
         input.gameId = GAME_ID;
         input.section = "101";
         input.seatRow = "A";
-        input.quantity = 2;
+        input.quantity = 1;
         input.startingPrice = new BigDecimal("50.00");
         input.endTime = NOW.plusSeconds(3600);
 
@@ -114,7 +131,7 @@ class ListingServiceTest {
         assertEquals(GAME_ID, saved.getGameId());
         assertEquals("101", saved.getSection());
         assertEquals("A", saved.getSeatRow());
-        assertEquals(2, saved.getQuantity());
+        assertEquals(1, saved.getQuantity());
 
         assertEquals(new BigDecimal("50.00"),
             saved.getStartingPrice());
@@ -214,17 +231,17 @@ class ListingServiceTest {
         input.quantity = 0;
 
         assertRefused(input,
-            "Quantity must be between 1 and 10");
+            "Each listing must contain exactly one ticket");
     }
 
     @Test
     void excessiveQuantityIsRefused() throws Exception {
         NewListing input = validListing();
 
-        input.quantity = 11;
+        input.quantity = 2;
 
         assertRefused(input,
-            "Quantity must be between 1 and 10");
+            "Each listing must contain exactly one ticket");
     }
 
     @Test

@@ -77,7 +77,8 @@ For the two-browser bidding test, log in as `hecuba` in one browser and `travele
 ## The live auction (bidding lifecycle)
 
 Open a listing's auction at `/auction.html?listing=42`. The page gets its first state over
-HTTP, then opens a WebSocket and from that point only reacts to what the server pushes.
+HTTP, then opens a WebSocket. A small status check every five seconds catches updates from
+other server instances while the page is visible.
 
 | Endpoint | What it does |
 | --- | --- |
@@ -90,18 +91,18 @@ HTTP, then opens a WebSocket and from that point only reacts to what the server 
 | `GET /api/bids?listingId=42` | bid history for one auction |
 | `GET /api/bids/mine` | the logged-in user's bids |
 
-Four rules worth knowing before you touch this code:
+Rules worth knowing before you touch this code:
 
 - **One winner, always.** Every bid locks the listing row (`SELECT ... FOR UPDATE`) before it
   reads the price, so two bids in the same instant are decided one after the other and the
   second one is correctly refused. Never decide a bid from a price read outside that lock.
-- **Bids near the end extend the auction** by three minutes (`BidService.ANTI_SNIPE_WINDOW`),
-  so an auction cannot be won by bidding one second before the clock runs out.
+- **Late bids give others time to respond.** When less than three minutes remain, a bid sets the
+  deadline up to three minutes from acceptance, capped at kickoff.
 - **An auction holds 100 bidders** (`AuctionRoomService.MAX_PARTICIPANTS`). Number 101 waits in
   a queue and is let in when a seat frees. Watching is never capped.
-- **Auctions close on a timer**, not on a click: `AuctionJobs` runs every two seconds, settles
-  anything whose end time has passed, and the settlement (charge the winner, pay the seller,
-  move the tickets) is one transaction that either all happens or none of it does.
+- **Each listing sells one ticket.** Each buyer can purchase one ticket per game.
+- **Auctions close on a timer.** `AuctionJobs` checks every two seconds. Settlement moves funds
+  between simulated balances and transfers tickets in one transaction.
 
 Amounts travel as JSON **strings**, not numbers. A JSON number goes through a `double`, where
 `55.50` becomes `55.499999999999996` and the cent is gone before the server sees it.

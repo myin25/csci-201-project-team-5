@@ -20,11 +20,12 @@
   var el = {};
   var cards = [];          // [{endTime, clock}] for the once-a-second countdown
   var timer = null;
+  var latestSearch = 0;
 
   // ------------------------------------------------------------------ helpers
 
-  function getJson(url) {
-    return fetch(url, { credentials: 'same-origin' }).then(function (res) {
+  function getJson(url, method = 'GET') {
+    return fetch(url, { method: method, credentials: 'same-origin' }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (body) {
         if (!res.ok) {
           var message = 'Something went wrong (' + res.status + ')';
@@ -121,10 +122,12 @@
   // ------------------------------------------------------------------ search
 
   function search() {
+    var searchId = ++latestSearch;
     var filters = readForm();
 
     // Catch the obvious mistake before asking the server (the server checks it too)
     if (filters.minPrice && filters.maxPrice && Number(filters.minPrice) > Number(filters.maxPrice)) {
+      drawCards([]);
       showStatus('Minimum price can\'t be more than the maximum price.', true);
       return;
     }
@@ -143,8 +146,10 @@
       url += '?' + query;
     }
     getJson(url).then(function (body) {
+      if (searchId !== latestSearch) { return; }
       drawCards(body.listings || []);
     }).catch(function (err) {
+      if (searchId !== latestSearch) { return; }
       drawCards([]);
       el.count.textContent = 'No results';
       showStatus(err.message, true);
@@ -207,7 +212,7 @@
     if (listing.quantity === 1) {
       ticketWord = 'ticket';
     }
-    count.textContent = listing.quantity + ' ' + ticketWord + ' · USC email verified seller';
+    count.textContent = listing.quantity + ' ' + ticketWord;
     body.appendChild(count);
 
     var row = document.createElement('div');
@@ -314,10 +319,21 @@
       fillForm(new URLSearchParams(''));
       search();
     });
-    document.getElementById('logout').addEventListener('click', function () {
-      fetch('api/logout', { method: 'POST', credentials: 'same-origin' }).then(function () {
+    var logout = document.getElementById('logout');
+    var logoutError = document.getElementById('logout-error');
+    logout.addEventListener('click', async function () {
+      logout.disabled = true;
+      logoutError.textContent = '';
+      try {
+        var response = await getJson('api/logout', 'POST');
+        if (response?.message !== 'Logged out') {
+          throw new Error('Logout was not confirmed');
+        }
         window.location.reload();
-      });
+      } catch (error) {
+        logoutError.textContent = 'Could not log out. Please try again.';
+        logout.disabled = false;
+      }
     });
 
     loadUser();

@@ -1,5 +1,8 @@
 package edu.usc.team5.servlet;
 
+import edu.usc.team5.dao.UserDAO;
+import edu.usc.team5.model.User;
+
 import edu.usc.team5.dao.BidDAO;
 import edu.usc.team5.dao.ListingDAO;
 import edu.usc.team5.model.AuctionSeat;
@@ -41,9 +44,18 @@ import java.util.Map;
 @WebServlet("/api/auctions/*")
 public class AuctionServlet extends BaseApiServlet {
 
-    private final ListingDAO listings = new ListingDAO();
+    private final ListingDAO listings;
     private final BidDAO bids = new BidDAO();
     private final AuctionRoomService rooms = new AuctionRoomService();
+    private final UserDAO users = new UserDAO();
+
+    public AuctionServlet() {
+        this(new ListingDAO());
+    }
+
+    AuctionServlet(ListingDAO listings) {
+        this.listings = listings;
+    }
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse res)
@@ -54,34 +66,41 @@ public class AuctionServlet extends BaseApiServlet {
                 .orElseThrow(() -> new ApiException(404, "That listing no longer exists"));
 
             Map<String, Object> body = new HashMap<>();
+            Integer userId = currentUserId(req);
             body.put("listingId", listing.getListingId());
+            body.put("currentPrice", listing.getCurrentPrice().toPlainString());
+            body.put("highestBidderId", listing.getHighestBidderId());
+            body.put("isHighestBidder", userId != null && userId.equals(listing.getHighestBidderId()));
+            body.put("status", listing.getStatus().name());
+            body.put("secondsLeft", listing.getSecondsLeft());
+            body.put("active", listing.isActive());
+            res.setHeader("Cache-Control", "no-store");
+            if ("summary".equals(req.getParameter("view"))) {
+                writeJson(res, body);
+                return;
+            }
+
             body.put("sellerId", listing.getSellerId());
             body.put("gameId", listing.getGameId());
             body.put("section", listing.getSection());
             body.put("row", listing.getSeatRow());
             body.put("quantity", listing.getQuantity());
             body.put("startingPrice", listing.getStartingPrice().toPlainString());
-            body.put("currentPrice", listing.getCurrentPrice().toPlainString());
             body.put("minimumBid", listing.getMinimumAcceptableBid().toPlainString());
-            body.put("highestBidderId", listing.getHighestBidderId());
-            body.put("status", listing.getStatus().name());
             body.put("endTime", listing.getEndTime().toString());
-            body.put("secondsLeft", listing.getSecondsLeft());
-            body.put("active", listing.isActive());
             body.put("bidderCount", bids.countBidders(listingId));
             body.put("watchers", AuctionRooms.get().watcherCount(listingId));
             body.put("maxBidders", AuctionRoomService.MAX_PARTICIPANTS);
             body.put("antiSnipeSeconds", BidService.ANTI_SNIPE_WINDOW.toSeconds());
             body.put("heartbeatSeconds", AuctionRoomService.HEARTBEAT_SECONDS);
 
-            Integer userId = currentUserId(req);
             if (userId != null) {
                 AuctionSeat seat = rooms.seatFor(listingId, userId);
                 body.put("admitted", seat.admitted());
                 body.put("queuePosition", seat.position());
                 body.put("queueLength", seat.queueLength());
                 body.put("isSeller", listing.getSellerId() == userId);
-                body.put("isHighestBidder", userId.equals(listing.getHighestBidderId()));
+                body.put("verified", users.findById(userId).filter(User::verified).isPresent());
                 // Admins get a "Remove listing" button on the auction page
                 body.put("isAdmin", "ADMIN".equals(currentRole(req)));
             }

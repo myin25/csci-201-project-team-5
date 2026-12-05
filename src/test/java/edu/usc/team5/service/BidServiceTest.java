@@ -4,6 +4,7 @@ import edu.usc.team5.dao.BalanceDAO;
 import edu.usc.team5.dao.BidDAO;
 import edu.usc.team5.dao.ListingDAO;
 import edu.usc.team5.dao.TicketDAO;
+import edu.usc.team5.dao.UserDAO;
 import edu.usc.team5.model.AuctionSeat;
 import edu.usc.team5.model.Bid;
 import edu.usc.team5.model.BidRejection;
@@ -67,6 +68,7 @@ class BidServiceTest {
     private AuctionNotifier notifier;
     private Connection conn;
     private BidService service;
+    private UserDAO users;
 
     @BeforeEach
     void setUp() throws SQLException {
@@ -79,14 +81,18 @@ class BidServiceTest {
         rooms = mock(AuctionRoomService.class);
         notifier = mock(AuctionNotifier.class);
         conn = mock(Connection.class);
-        service = new BidService(listings, bids, balances, tickets, rooms, notifier);
+        users = mock(UserDAO.class);
+        service = new BidService(listings, bids, balances, tickets, rooms, notifier, users);
 
         // The happy path by default. Each test changes only the one thing it is about, so the
         // reason a bid was refused is never in doubt.
         when(rooms.joinLocked(any(), anyInt(), anyInt())).thenReturn(AuctionSeat.admitted(0));
         when(tickets.countOwnedForGame(any(), anyInt(), anyInt())).thenReturn(0L);
-        when(balances.find(any(Connection.class), anyInt()))
+        when(balances.findForUpdate(any(Connection.class), anyInt()))
             .thenReturn(Optional.of(new BigDecimal("500.00")));
+        when(balances.heldForWinningBids(any(), anyInt())).thenReturn(BigDecimal.ZERO);
+        when(users.isVerified(conn, BIDDER)).thenReturn(true);
+        when(listings.gameKickoff(conn, GAME)).thenReturn(NOW.plus(Duration.ofDays(1)));
         when(listings.applyBid(any(), anyInt(), anyInt(), any(), any())).thenReturn(1);
         when(bids.save(any(), any())).thenReturn(99L);
     }
@@ -101,7 +107,7 @@ class BidServiceTest {
     private Listing listing(String currentPrice, Integer leaderId, Instant endTime,
                             ListingStatus status) {
         BigDecimal price = new BigDecimal(currentPrice);
-        return new Listing(LISTING, SELLER, GAME, "12B", "4", 2, new BigDecimal("50.00"), price,
+        return new Listing(LISTING, SELLER, GAME, "12B", "4", 1, new BigDecimal("50.00"), price,
             leaderId, NOW.minus(Duration.ofHours(1)), endTime, status);
     }
 
@@ -113,6 +119,16 @@ class BidServiceTest {
 
     private BidResult bid(String amount) throws SQLException {
         return service.placeBidLocked(conn, BIDDER, LISTING, new BigDecimal(amount));
+    }
+
+    @Test
+    void legacyBundleCannotAcceptMoreBids() throws SQLException {
+        when(listings.findForUpdate(conn, LISTING)).thenReturn(Optional.of(
+            new Listing(LISTING, SELLER, GAME, "12B", "4", 2, new BigDecimal("50.00"),
+                new BigDecimal("50.00"), null, NOW, NOW.plusSeconds(60), ListingStatus.ACTIVE)));
+
+        assertSame(BidRejection.INVALID_LISTING_QUANTITY, bid("50.00").rejection());
+        verify(bids, never()).save(any(), any());
     }
 
     // ---------------------------------------------------------------- accepted
@@ -165,6 +181,37 @@ class BidServiceTest {
         assertTrue(result.endTimeExtended());
         assertEquals(NOW.plus(BidService.ANTI_SNIPE_WINDOW), result.endTime(),
             "a full window from now, so everyone has time to answer");
+    }
+
+    @Test
+    void lateBidCannotExtendPastKickoff() throws SQLException {
+        Instant kickoff = NOW.plusSeconds(90);
+        when(listings.gameKickoff(conn, GAME)).thenReturn(kickoff);
+        when(listings.findForUpdate(conn, LISTING)).thenReturn(Optional.of(
+            listing("80.00", 9, NOW.plusSeconds(40), ListingStatus.ACTIVE)));
+
+        BidResult result = bid("85.00");
+        assertTrue(result.accepted());
+        assertEquals(kickoff, result.endTime());
+    }
+
+    @Test
+    void bidAtKickoffIsRefusedEvenWhenAnOldAuctionHasALaterEndTime() throws SQLException {
+        auctionAtEighty();
+        when(listings.gameKickoff(conn, GAME)).thenReturn(NOW);
+
+        assertSame(BidRejection.AUCTION_ENDED, bid("85.00").rejection());
+        verify(bids, never()).save(any(), any());
+    }
+
+    @Test
+    void unverifiedAccountCannotBidOrClaimASeatByBidding() throws SQLException {
+        auctionAtEighty();
+        when(users.isVerified(conn, BIDDER)).thenReturn(false);
+
+        assertSame(BidRejection.UNVERIFIED, bid("85.00").rejection());
+        verify(rooms, never()).joinLocked(any(), anyInt(), anyInt());
+        verify(bids, never()).save(any(), any());
     }
 
     @Test
@@ -272,7 +319,7 @@ class BidServiceTest {
     @DisplayName("a bid larger than the balance is refused")
     void insufficientBalanceIsRefused() throws SQLException {
         auctionAtEighty();
-        when(balances.find(conn, BIDDER)).thenReturn(Optional.of(new BigDecimal("60.00")));
+        when(balances.findForUpdate(conn, BIDDER)).thenReturn(Optional.of(new BigDecimal("60.00")));
 
         // From the testing plan: carol bids 50 with a 60 dollar balance passes; 85 does not.
         assertSame(BidRejection.INSUFFICIENT_BALANCE, bid("85.00").rejection());
@@ -283,7 +330,7 @@ class BidServiceTest {
     @DisplayName("a bidder with no balance row at all is refused rather than treated as rich")
     void missingBalanceIsRefused() throws SQLException {
         auctionAtEighty();
-        when(balances.find(conn, BIDDER)).thenReturn(Optional.empty());
+        when(balances.findForUpdate(conn, BIDDER)).thenReturn(Optional.empty());
 
         assertSame(BidRejection.INSUFFICIENT_BALANCE, bid("85.00").rejection());
     }
@@ -305,6 +352,25 @@ class BidServiceTest {
         when(tickets.countOwnedForGame(conn, BIDDER, GAME)).thenReturn(1L);
 
         assertSame(BidRejection.ALREADY_HAS_TICKET, bid("85.00").rejection());
+    }
+
+    @Test
+    void bidderCannotSpendFundsHeldByAnotherWinningBid() throws SQLException {
+        auctionAtEighty();
+        when(balances.findForUpdate(conn, BIDDER)).thenReturn(Optional.of(new BigDecimal("100.00")));
+        when(balances.heldForWinningBids(conn, BIDDER)).thenReturn(new BigDecimal("80.00"));
+
+        assertSame(BidRejection.INSUFFICIENT_BALANCE, bid("85.00").rejection());
+        verify(bids, never()).save(any(), any());
+    }
+
+    @Test
+    void bidderCannotLeadTwoAuctionsForTheSameGame() throws SQLException {
+        auctionAtEighty();
+        when(listings.hasWinningBidForGame(conn, BIDDER, GAME)).thenReturn(true);
+
+        assertSame(BidRejection.ALREADY_LEADS_FOR_GAME, bid("85.00").rejection());
+        verify(bids, never()).save(any(), any());
     }
 
     @Test

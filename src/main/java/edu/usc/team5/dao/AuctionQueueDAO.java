@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -60,6 +61,11 @@ public class AuctionQueueDAO extends BaseDAO<AuctionQueueEntry> {
             listingId);
     }
 
+    public List<Integer> findWaitingUserIds(Connection conn, int listingId) throws SQLException {
+        return query(conn, "SELECT user_id FROM AuctionQueue WHERE listing_id = ? AND status = 'WAITING'",
+            rs -> rs.getInt("user_id"), listingId);
+    }
+
     /**
      * How many places are ahead of this user in the line, counting only people still waiting.
      * Returns 1 for the person at the front.
@@ -81,8 +87,9 @@ public class AuctionQueueDAO extends BaseDAO<AuctionQueueEntry> {
         Optional<AuctionQueueEntry> existing = find(conn, listingId, userId);
         if (existing.isPresent()) {
             AuctionQueueEntry entry = existing.get();
+            update(conn, "UPDATE AuctionQueue SET status = 'WAITING', last_active_at = ? "
+                + "WHERE listing_id = ? AND user_id = ?", now, listingId, userId);
             if (!entry.isWaiting()) {
-                setStatus(conn, listingId, userId, QueueStatus.WAITING);
                 return new AuctionQueueEntry(entry.queueId(), listingId, userId, entry.position(),
                     entry.joinedAt(), QueueStatus.WAITING);
             }
@@ -92,9 +99,9 @@ public class AuctionQueueDAO extends BaseDAO<AuctionQueueEntry> {
             "SELECT COALESCE(MAX(position), 0) + 1 FROM AuctionQueue WHERE listing_id = ?",
             listingId));
         long queueId = insert(conn,
-            "INSERT INTO AuctionQueue (listing_id, user_id, position, joined_at, status) "
-            + "VALUES (?, ?, ?, ?, ?)",
-            listingId, userId, position, now, QueueStatus.WAITING);
+            "INSERT INTO AuctionQueue (listing_id, user_id, position, joined_at, last_active_at, status) "
+            + "VALUES (?, ?, ?, ?, ?, ?)",
+            listingId, userId, position, now, now, QueueStatus.WAITING);
         return new AuctionQueueEntry((int) queueId, listingId, userId, position, now,
             QueueStatus.WAITING);
     }
@@ -112,5 +119,24 @@ public class AuctionQueueDAO extends BaseDAO<AuctionQueueEntry> {
         return update(conn,
             "UPDATE AuctionQueue SET status = 'LEFT' WHERE listing_id = ? AND status = 'WAITING'",
             listingId);
+    }
+
+    public int touchWaiting(int listingId, int userId, Instant now) throws SQLException {
+        return update("UPDATE AuctionQueue SET last_active_at = ? "
+            + "WHERE listing_id = ? AND user_id = ? AND status = 'WAITING'", now, listingId, userId);
+    }
+
+    public int expireWaiting(Connection conn, int listingId, Instant cutoff) throws SQLException {
+        return update(conn, "UPDATE AuctionQueue SET status = 'LEFT' "
+            + "WHERE listing_id = ? AND status = 'WAITING' AND last_active_at < ?", listingId, cutoff);
+    }
+
+    public List<Integer> findListingsWithIdleWaiters(Instant cutoff, int limit)
+            throws SQLException {
+        try (Connection conn = getConnection()) {
+            return query(conn, "SELECT DISTINCT listing_id FROM AuctionQueue "
+                + "WHERE status = 'WAITING' AND last_active_at < ? ORDER BY listing_id LIMIT "
+                + Math.max(1, limit), rs -> rs.getInt("listing_id"), cutoff);
+        }
     }
 }

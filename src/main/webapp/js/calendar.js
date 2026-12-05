@@ -437,7 +437,6 @@
 
       var section = document.getElementById('listing-section').value.trim();
       var seatRow = document.getElementById('listing-row').value.trim();
-      var quantity = Number(document.getElementById('listing-quantity').value);
       var startingPrice = document.getElementById('listing-price').value;
       var endTime = uscWallTimeToIso(
           document.getElementById('listing-end').value
@@ -457,7 +456,7 @@
           gameId: gameId,
           section: section,
           seatRow: seatRow,
-          quantity: quantity,
+          quantity: 1,
           startingPrice: startingPrice,
           endTime: endTime
       };

@@ -32,7 +32,7 @@ import java.util.Map;
  * <ul>
  *   <li>{@code POST /api/listings} - create a ticket auction for an existing game.
  *       Body:
- *       {@code {"gameId":1,"section":"25","seatRow":"10","quantity":2,"startingPrice":"50.00","endTime":"2026-12-05T03:00:00Z"}}</li>
+ *       {@code {"gameId":1,"section":"25","seatRow":"10","quantity":1,"startingPrice":"50.00","endTime":"2026-12-05T03:00:00Z"}}</li>
  *   <li>{@code GET /api/listings?q=&gameId=&minPrice=&maxPrice=&endsWithinMinutes=} - open
  *       auctions for the marketplace page, ending soonest first. Every parameter is optional,
  *       and no login is needed, so guests can browse.</li>

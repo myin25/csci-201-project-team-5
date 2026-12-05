@@ -77,6 +77,12 @@ public class AuctionParticipantDAO extends BaseDAO<Integer> {
             listingId, userId);
     }
 
+    public int removeIfIdle(Connection conn, int listingId, int userId, Instant cutoff)
+            throws SQLException {
+        return update(conn, "DELETE FROM AuctionParticipants WHERE listing_id = ? AND user_id = ? "
+            + "AND last_active_at < ?", listingId, userId, cutoff);
+    }
+
     /** Frees every seat in an auction. Called when the auction closes. */
     public int removeAll(Connection conn, int listingId) throws SQLException {
         return update(conn, "DELETE FROM AuctionParticipants WHERE listing_id = ?", listingId);
@@ -88,6 +94,11 @@ public class AuctionParticipantDAO extends BaseDAO<Integer> {
             "UPDATE AuctionParticipants SET last_active_at = ? "
             + "WHERE listing_id = ? AND user_id = ?",
             now, listingId, userId);
+    }
+
+    public int touch(Connection conn, int listingId, int userId, Instant now) throws SQLException {
+        return update(conn, "UPDATE AuctionParticipants SET last_active_at = ? "
+            + "WHERE listing_id = ? AND user_id = ?", now, listingId, userId);
     }
 
     /**

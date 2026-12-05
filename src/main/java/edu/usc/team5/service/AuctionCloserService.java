@@ -11,6 +11,7 @@ import edu.usc.team5.model.ListingStatus;
 import edu.usc.team5.model.PaymentStatus;
 import edu.usc.team5.util.Clock;
 import edu.usc.team5.util.Db;
+import edu.usc.team5.util.Validator;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -30,12 +31,13 @@ import java.util.logging.Logger;
  * {@link edu.usc.team5.scheduler.AuctionJobs}. It finds listings that are still ACTIVE with an
  * end time in the past and settles each one.
  *
- * <p><b>Three endings.</b> No bids: the tickets go back to the seller and the listing is
+ * <p><b>Settlement.</b> No bids: the tickets go back to the seller and the listing is
  * EXPIRED. Bids and the winner can pay: money moves from winner to seller, the tickets change
  * hands, the listing is SOLD and the Transaction is COMPLETED. Bids but the winner cannot pay
  * (they spent the balance winning something else while this auction ran): the Transaction is
- * FAILED, the tickets stay with the seller, and the listing is EXPIRED. The last case is real
- * rather than theoretical because {@link BidService} checks a balance without reserving it.
+ * FAILED, the tickets stay with the seller, and the listing is EXPIRED. Older bids can
+ * still reach this path. If the highest bidder already owns a ticket for the game, the
+ * listing expires and the buyer is never charged.
  *
  * <p><b>Safe to run twice.</b> The scheduler runs on a timer, and more than one Tomcat could
  * run it at once. Each close locks its listing and then re-checks that the listing is still
@@ -144,13 +146,20 @@ public class AuctionCloserService {
             return AuctionOutcome.skipped(listingId);
         }
 
-        AuctionOutcome outcome = listing.hasBids() ? settleSale(conn, listing)
-                                                   : expireUnsold(conn, listing);
+        AuctionOutcome outcome;
+        if (!Validator.isValidQuantity(listing.getQuantity())) {
+            outcome = expireUnsold(conn, listing);
+            for (int bidderId : bids.findOtherBidderIds(conn, listingId, null)) {
+                notifier.bundleExpired(conn, bidderId, listingId);
+            }
+        } else {
+            outcome = listing.hasBids() ? settleSale(conn, listing) : expireUnsold(conn, listing);
+        }
         rooms.closeRoom(conn, listingId);
         return outcome;
     }
 
-    /** Nobody bid: the tickets go back to the seller. */
+    /** The auction ended without a sale, so the tickets go back to the seller. */
     private AuctionOutcome expireUnsold(Connection conn, Listing listing) throws SQLException {
         listings.finish(conn, listing.getListingId(), ListingStatus.EXPIRED);
         tickets.returnToSeller(conn, listing.getListingId(), listing.getSellerId());
@@ -161,8 +170,7 @@ public class AuctionCloserService {
     /**
      * There was a winner. Charge them, pay the seller, move the tickets.
      *
-     * The Transaction row is written PENDING before any money moves, so a crash mid-settlement
-     * leaves a record that this auction was being settled rather than a silent half-sale.
+     * The pending transaction, balance changes and ticket transfer commit together.
      */
     private AuctionOutcome settleSale(Connection conn, Listing listing) throws SQLException {
         int listingId = listing.getListingId();
@@ -170,6 +178,18 @@ public class AuctionCloserService {
         int winnerId = listing.getHighestBidderId();
         BigDecimal price = listing.getCurrentPrice();
         Instant now = Clock.now();
+
+        // Serialize ownership checks across auctions. Lock both accounts in ID order so
+        // simultaneous sales between the same two users take the locks in the same order.
+        balances.findForUpdate(conn, Math.min(winnerId, sellerId));
+        balances.findForUpdate(conn, Math.max(winnerId, sellerId));
+        if (tickets.countOwnedForGame(conn, winnerId, listing.getGameId()) > 0) {
+            listings.finish(conn, listingId, ListingStatus.EXPIRED);
+            tickets.returnToSeller(conn, listingId, sellerId);
+            notifier.duplicateTicket(conn, winnerId, listingId);
+            notifier.expired(conn, sellerId, listingId);
+            return AuctionOutcome.duplicateTicket(listingId, sellerId);
+        }
 
         long transactionId = transactions.create(conn, listingId, winnerId, sellerId, price,
             PaymentStatus.PENDING, now);
@@ -188,8 +208,12 @@ public class AuctionCloserService {
             return AuctionOutcome.paymentFailed(listingId, winnerId, sellerId, price);
         }
 
+        int transferred = tickets.transferListedTicket(conn, listingId, sellerId, winnerId);
+        if (transferred != 1) {
+            throw new SQLException("Expected one listed ticket for auction " + listingId
+                + ", transferred " + transferred);
+        }
         balances.credit(conn, sellerId, price);
-        tickets.transferToBuyer(conn, listingId, winnerId);
         transactions.updateStatus(conn, transactionId, PaymentStatus.COMPLETED);
         listings.finish(conn, listingId, ListingStatus.SOLD);
 
