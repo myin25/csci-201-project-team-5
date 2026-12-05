@@ -121,7 +121,7 @@ public class AuctionCloserService {
      *         already closed or has not reached its end time
      */
     public AuctionOutcome closeListing(int listingId) throws SQLException {
-        return Db.inTransaction(conn -> closeLocked(conn, listingId));
+        return Db.inTransactionRetrying(conn -> closeLocked(conn, listingId));
     }
 
     /**

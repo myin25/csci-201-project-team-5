@@ -100,7 +100,8 @@ public class BidService {
             return BidResult.rejected(BidRejection.INVALID_AMOUNT);
         }
 
-        return Db.inTransaction(conn -> placeBidLocked(conn, bidderId, listingId, amount));
+        // Retried on deadlock: see Db.inTransactionRetrying for the lock cycle two bids can form.
+        return Db.inTransactionRetrying(conn -> placeBidLocked(conn, bidderId, listingId, amount));
     }
 
     /**

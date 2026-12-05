@@ -67,6 +67,71 @@ public final class Db {
         }
     }
 
+    /** How many times {@link #inTransactionRetrying} runs the work before giving up. */
+    static final int MAX_ATTEMPTS = 3;
+
+    /**
+     * {@link #inTransaction} that runs the work again when the database aborted it to break a
+     * deadlock or a serialization conflict.
+     *
+     * Two bids can lock the same user rows in opposite orders: each bid locks its own bidder's
+     * row, then writes an outbid notification whose foreign key needs the other user's row.
+     * The database spots the cycle and rolls one of them back. Both MySQL and PostgreSQL say
+     * the losing transaction can simply be run again, so we do, instead of turning a timing
+     * accident into a failed bid.
+     *
+     * Only for work whose every effect goes through {@code conn}: a rolled-back attempt must
+     * leave nothing behind. Notifications qualify, because NotificationService delivers them
+     * only after the transaction commits.
+     */
+    public static <T> T inTransactionRetrying(SqlWork<T> work) throws SQLException {
+        return retryOnConflict(() -> inTransaction(work));
+    }
+
+    /** One database call, for {@link #retryOnConflict}. */
+    interface SqlCall<T> {
+        T call() throws SQLException;
+    }
+
+    /** The retry loop, split out so a test can drive it without a database. */
+    static <T> T retryOnConflict(SqlCall<T> call) throws SQLException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return call.call();
+            } catch (SQLException e) {
+                if (attempt >= MAX_ATTEMPTS || !isRetryable(e)) {
+                    throw e;
+                }
+                try {
+                    Thread.sleep(20L * attempt);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /**
+     * True for a deadlock or serialization failure: SQLState 40001 (MySQL deadlock, any
+     * serialization failure), 40P01 (PostgreSQL deadlock) or MySQL error 1213. Checks the
+     * causes too, since drivers sometimes wrap the original error.
+     */
+    static boolean isRetryable(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof SQLException sql) {
+                String state = sql.getSQLState();
+                if ("40001".equals(state) || "40P01".equals(state) || sql.getErrorCode() == 1213) {
+                    return true;
+                }
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return false;
+    }
+
     /** Closes the pool. Called once when the web app shuts down (see DbShutdownListener). */
     public static synchronized void shutdown() {
         if (pool != null) {
