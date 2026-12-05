@@ -7,6 +7,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -58,6 +59,11 @@ public class AuctionQueueDAO extends BaseDAO<AuctionQueueEntry> {
         return queryLong(conn,
             "SELECT COUNT(*) FROM AuctionQueue WHERE listing_id = ? AND status = 'WAITING'",
             listingId);
+    }
+
+    public List<Integer> findWaitingUserIds(Connection conn, int listingId) throws SQLException {
+        return query(conn, "SELECT user_id FROM AuctionQueue WHERE listing_id = ? AND status = 'WAITING'",
+            rs -> rs.getInt("user_id"), listingId);
     }
 
     /**

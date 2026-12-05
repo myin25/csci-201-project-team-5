@@ -18,12 +18,14 @@ import java.sql.Connection;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -89,6 +91,37 @@ class ListingRemovalServiceTest {
         verify(notifications).listingRemoved(conn, SELLER_ID, LISTING_ID, true);
         verify(notifications).listingRemoved(conn, 11, LISTING_ID, false);
         verify(notifications).listingRemoved(conn, 12, LISTING_ID, false);
+    }
+
+    @Test
+    void removalNotifiesWaitingAndSeatedUsersBeforeClearingTheRoom() throws Exception {
+        when(listings.findForUpdate(conn, LISTING_ID)).thenReturn(Optional.of(listing(ListingStatus.ACTIVE)));
+        when(rooms.currentParticipantIds(conn, LISTING_ID)).thenReturn(Set.of(SELLER_ID, 11, 13, 14));
+        when(bids.findOtherBidderIds(conn, LISTING_ID, SELLER_ID)).thenReturn(List.of(11, 12));
+
+        service.removeLocked(conn, LISTING_ID);
+
+        var order = inOrder(rooms);
+        order.verify(rooms).currentParticipantIds(conn, LISTING_ID);
+        order.verify(rooms).closeRoom(conn, LISTING_ID);
+        verify(notifications).listingRemoved(conn, SELLER_ID, LISTING_ID, true);
+        verify(notifications, never()).listingRemoved(conn, SELLER_ID, LISTING_ID, false);
+        for (int userId : List.of(11, 12, 13, 14)) {
+            verify(notifications).listingRemoved(conn, userId, LISTING_ID, false);
+        }
+    }
+
+    @Test
+    void elapsedDeadlineRefusesRemovalBeforeTheClosingJobRuns() throws Exception {
+        var ended = new Listing(LISTING_ID, SELLER_ID, 3, "123", "18", 1,
+            new BigDecimal("50.00"), new BigDecimal("85.00"), 11,
+            NOW.minusSeconds(600), NOW.minusSeconds(1), ListingStatus.ACTIVE);
+        when(listings.findForUpdate(conn, LISTING_ID)).thenReturn(Optional.of(ended));
+
+        RemovalException error = assertThrows(RemovalException.class, () -> service.removeLocked(conn, LISTING_ID));
+        assertEquals(409, error.getStatus());
+        verify(listings, never()).finish(conn, LISTING_ID, ListingStatus.CANCELLED);
+        verify(tickets, never()).returnToSeller(conn, LISTING_ID, SELLER_ID);
     }
 
     @Test

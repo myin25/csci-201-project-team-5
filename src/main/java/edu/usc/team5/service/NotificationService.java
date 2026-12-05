@@ -213,7 +213,7 @@ public class NotificationService implements AuctionNotifier {
     // ---------------------------------------------------------------- listing removed by an admin
 
     /**
-     * Tells a seller or bidder that an admin removed a listing. Runs inside the removal's
+     * Tells a seller or participant that an admin removed a listing. Runs inside the removal's
      * transaction, like the auction notices below, so nobody is told about a removal that
      * then rolled back.
      */
@@ -223,7 +223,7 @@ public class NotificationService implements AuctionNotifier {
         if (isSeller) {
             message = "An admin removed your listing. The tickets are back in your account.";
         } else {
-            message = "An admin removed a listing you bid on. No money was taken.";
+            message = "An admin removed an auction you joined. No funds were taken.";
         }
         sendInTransaction(conn, userId, NotificationType.LISTING_REMOVED, listingId, message);
     }

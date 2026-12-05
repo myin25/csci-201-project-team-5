@@ -16,6 +16,8 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -189,6 +191,14 @@ class AuctionRoomServiceTest {
 
         verify(participants).removeAll(conn, LISTING);
         verify(queue).clearWaiting(conn, LISTING);
+    }
+
+    @Test
+    void currentParticipantsIncludeSeatedAndWaitingUsers() throws SQLException {
+        when(participants.findUserIds(conn, LISTING)).thenReturn(List.of(11, 12));
+        when(queue.findWaitingUserIds(conn, LISTING)).thenReturn(List.of(12, 13));
+
+        assertEquals(Set.of(11, 12, 13), rooms.currentParticipantIds(conn, LISTING));
     }
 
     @Test
