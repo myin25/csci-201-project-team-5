@@ -2,10 +2,15 @@ package edu.usc.team5.service;
 
 import edu.usc.team5.dao.AuctionParticipantDAO;
 import edu.usc.team5.dao.AuctionQueueDAO;
+import edu.usc.team5.dao.BalanceDAO;
 import edu.usc.team5.dao.ListingDAO;
+import edu.usc.team5.dao.TicketDAO;
+import edu.usc.team5.dao.TransactionDAO;
+import edu.usc.team5.model.AuctionOutcome;
 import edu.usc.team5.model.BidRejection;
 import edu.usc.team5.model.BidResult;
 import edu.usc.team5.model.Listing;
+import edu.usc.team5.model.ListingStatus;
 import edu.usc.team5.util.Clock;
 import edu.usc.team5.util.Db;
 import org.junit.jupiter.api.AfterAll;
@@ -35,6 +40,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -292,6 +298,43 @@ class BidConcurrencyIntegrationTest {
             assertEquals(0, rooms.seatFor(fixture.listingId, waiting).position());
         } finally {
             Clock.reset();
+            cleanUp(fixture);
+        }
+    }
+
+    @Test
+    void missingTicketRollsBackSettlementAndARepairedListingCanSettle() throws Exception {
+        Fixture fixture = createFixture(Duration.ofSeconds(-60));
+        int winner = fixture.bidderIds.getFirst();
+        AuctionCloserService closer = new AuctionCloserService();
+        BalanceDAO balances = new BalanceDAO();
+        TransactionDAO transactions = new TransactionDAO();
+        BigDecimal price = new BigDecimal("80.00");
+        try {
+            try (Connection conn = Db.getConnection()) {
+                exec(conn, "UPDATE Listings SET highest_bidder_id = ?, current_price = ? WHERE listing_id = ?",
+                    winner, price, fixture.listingId);
+                insert(conn, "INSERT INTO Bids (listing_id, bidder_id, amount, created_at) VALUES (?, ?, ?, ?)",
+                    fixture.listingId, winner, price, utc(Clock.now().minusSeconds(120)));
+            }
+            BigDecimal before = balances.find(winner).orElseThrow();
+            BigDecimal sellerBefore = balances.find(fixture.sellerId).orElseThrow();
+
+            assertThrows(SQLException.class, () -> closer.closeListing(fixture.listingId));
+            assertEquals(before, balances.find(winner).orElseThrow());
+            assertEquals(sellerBefore, balances.find(fixture.sellerId).orElseThrow());
+            assertTrue(transactions.findByListing(fixture.listingId).isEmpty());
+            assertEquals(ListingStatus.ACTIVE, listingDao.find(fixture.listingId).orElseThrow().getStatus());
+
+            try (Connection conn = Db.getConnection()) {
+                insert(conn, "INSERT INTO Tickets (listing_id, owner_id, status) VALUES (?, ?, 'LISTED')",
+                    fixture.listingId, fixture.sellerId);
+            }
+            assertEquals(AuctionOutcome.Ending.SOLD, closer.closeListing(fixture.listingId).ending());
+            assertEquals(before.subtract(price), balances.find(winner).orElseThrow());
+            assertEquals(sellerBefore.add(price), balances.find(fixture.sellerId).orElseThrow());
+            assertEquals(1, new TicketDAO().findOwnedBy(winner).size());
+        } finally {
             cleanUp(fixture);
         }
     }

@@ -29,14 +29,20 @@ public class TicketDAO extends BaseDAO<Integer> {
     /**
      * Hands every ticket in a listing to the buyer and marks them TRANSFERRED.
      *
-     * @return how many seats moved. 0 means the listing has no ticket rows yet, which happens
-     *         for listings created before the seat rows were being written; the caller logs it
-     *         rather than failing the sale.
+     * @return how many seats moved
      */
     public int transferToBuyer(Connection conn, int listingId, int buyerId) throws SQLException {
         return update(conn,
             "UPDATE Tickets SET owner_id = ?, status = 'TRANSFERRED' WHERE listing_id = ?",
             buyerId, listingId);
+    }
+
+    /** Transfers tickets that are still listed by this seller. Settlement expects exactly one. */
+    public int transferListedTicket(Connection conn, int listingId, int sellerId, int buyerId)
+            throws SQLException {
+        return update(conn, "UPDATE Tickets SET owner_id = ?, status = 'TRANSFERRED' "
+            + "WHERE listing_id = ? AND owner_id = ? AND status = 'LISTED'",
+            buyerId, listingId, sellerId);
     }
 
     /** Marks every ticket in a listing RETURNED and leaves it with the seller. */

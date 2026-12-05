@@ -166,8 +166,7 @@ public class AuctionCloserService {
     /**
      * There was a winner. Charge them, pay the seller, move the tickets.
      *
-     * The Transaction row is written PENDING before any money moves, so a crash mid-settlement
-     * leaves a record that this auction was being settled rather than a silent half-sale.
+     * The pending transaction, balance changes and ticket transfer commit together.
      */
     private AuctionOutcome settleSale(Connection conn, Listing listing) throws SQLException {
         int listingId = listing.getListingId();
@@ -205,8 +204,12 @@ public class AuctionCloserService {
             return AuctionOutcome.paymentFailed(listingId, winnerId, sellerId, price);
         }
 
+        int transferred = tickets.transferListedTicket(conn, listingId, sellerId, winnerId);
+        if (transferred != 1) {
+            throw new SQLException("Expected one listed ticket for auction " + listingId
+                + ", transferred " + transferred);
+        }
         balances.credit(conn, sellerId, price);
-        tickets.transferToBuyer(conn, listingId, winnerId);
         transactions.updateStatus(conn, transactionId, PaymentStatus.COMPLETED);
         listings.finish(conn, listingId, ListingStatus.SOLD);
 

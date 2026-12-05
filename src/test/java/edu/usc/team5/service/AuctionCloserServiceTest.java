@@ -85,6 +85,7 @@ class AuctionCloserServiceTest {
             .thenReturn(500L);
         when(bids.findOtherBidderIds(any(), anyInt(), any())).thenReturn(List.of());
         when(listings.finish(any(), anyInt(), any())).thenReturn(1);
+        when(tickets.transferListedTicket(conn, LISTING, SELLER, WINNER)).thenReturn(1);
     }
 
     @AfterEach
@@ -165,7 +166,7 @@ class AuctionCloserServiceTest {
         // The money leaves the winner and arrives with the seller: both halves, same amount.
         verify(balances).debitIfSufficient(conn, WINNER, PRICE);
         verify(balances).credit(conn, SELLER, PRICE);
-        verify(tickets).transferToBuyer(conn, LISTING, WINNER);
+        verify(tickets).transferListedTicket(conn, LISTING, SELLER, WINNER);
         verify(tickets, never()).returnToSeller(any(), anyInt(), anyInt());
         verify(listings).finish(conn, LISTING, ListingStatus.SOLD);
         verify(transactions).updateStatus(conn, 500L, PaymentStatus.COMPLETED);
@@ -224,7 +225,7 @@ class AuctionCloserServiceTest {
 
         // Above all: the seller must not be paid money that was never taken.
         verify(balances, never()).credit(any(), anyInt(), any());
-        verify(tickets, never()).transferToBuyer(any(), anyInt(), anyInt());
+        verify(tickets, never()).transferListedTicket(any(), anyInt(), anyInt(), anyInt());
         verify(tickets).returnToSeller(conn, LISTING, SELLER);
         verify(transactions).updateStatus(conn, 500L, PaymentStatus.FAILED);
         verify(listings).finish(conn, LISTING, ListingStatus.EXPIRED);

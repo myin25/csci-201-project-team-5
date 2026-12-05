@@ -87,12 +87,6 @@
     });
   }
 
-  function logOut() {
-    fetch('api/logout', { method: 'POST', credentials: 'same-origin' }).then(function () {
-      window.location.reload();
-    });
-  }
-
   // ------------------------------------------------------------------ upcoming games
 
   function showMonth(year, month) {
@@ -303,7 +297,6 @@
 
     document.getElementById('prev-month').addEventListener('click', function () { moveMonth(-1); });
     document.getElementById('next-month').addEventListener('click', function () { moveMonth(1); });
-    document.getElementById('logout').addEventListener('click', logOut);
 
     var today = uscParts(new Date());
     showMonth(today.year, today.month);
