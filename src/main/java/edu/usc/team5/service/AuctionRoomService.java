@@ -113,7 +113,10 @@ public class AuctionRoomService {
      * @return the user who moved up into the free seat, if there was one waiting
      */
     public Optional<Admission> leave(int listingId, int userId) throws SQLException {
-        return Db.inTransaction(conn -> leaveLocked(conn, listingId, userId));
+        return Db.inTransaction(conn -> {
+            listings.findForUpdate(conn, listingId);
+            return leaveLocked(conn, listingId, userId);
+        });
     }
 
     /**
@@ -231,6 +234,10 @@ public class AuctionRoomService {
      * waiting or if the auction is somehow full again.
      */
     private Optional<Admission> admitNext(Connection conn, int listingId) throws SQLException {
+        Optional<Listing> listing = listings.findForUpdate(conn, listingId);
+        if (listing.isEmpty() || !isOpen(conn, listing.get())) {
+            return Optional.empty();
+        }
         if (participants.count(conn, listingId) >= MAX_PARTICIPANTS) {
             return Optional.empty();
         }
@@ -253,10 +260,14 @@ public class AuctionRoomService {
     Listing lockRunningAuction(Connection conn, int listingId) throws SQLException {
         Listing listing = listings.findForUpdate(conn, listingId)
             .orElseThrow(() -> new ApiException(404, "That listing no longer exists"));
-        if (!listing.getStatus().acceptsBids()) {
+        if (!isOpen(conn, listing)) {
             throw new ApiException(409, "This auction has already closed");
         }
         return listing;
+    }
+
+    private boolean isOpen(Connection conn, Listing listing) throws SQLException {
+        return listing.isActive() && Clock.now().isBefore(listings.gameKickoff(conn, listing.getGameId()));
     }
 
     private Connection listingsConnection() throws SQLException {

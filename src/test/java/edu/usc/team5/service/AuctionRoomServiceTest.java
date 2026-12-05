@@ -5,7 +5,10 @@ import edu.usc.team5.dao.AuctionQueueDAO;
 import edu.usc.team5.dao.ListingDAO;
 import edu.usc.team5.model.AuctionQueueEntry;
 import edu.usc.team5.model.AuctionSeat;
+import edu.usc.team5.model.Listing;
+import edu.usc.team5.model.ListingStatus;
 import edu.usc.team5.model.QueueStatus;
+import edu.usc.team5.servlet.ApiException;
 import edu.usc.team5.util.Clock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,11 +17,13 @@ import org.junit.jupiter.api.Test;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -62,6 +67,8 @@ class AuctionRoomServiceTest {
         when(participants.isParticipant(any(), anyInt(), anyInt())).thenReturn(false);
         when(queue.countWaiting(any(), anyInt())).thenReturn(0L);
         when(queue.findNextWaiting(any(), anyInt())).thenReturn(Optional.empty());
+        when(listings.findForUpdate(conn, LISTING)).thenReturn(Optional.of(listingEndingAt(NOW.plusSeconds(60))));
+        when(listings.gameKickoff(conn, 3)).thenReturn(NOW.plusSeconds(120));
     }
 
     @AfterEach
@@ -72,6 +79,30 @@ class AuctionRoomServiceTest {
     private static AuctionQueueEntry waiting(int userId, int position) {
         return new AuctionQueueEntry(position, LISTING, userId, position, NOW,
             QueueStatus.WAITING);
+    }
+
+    private static Listing listingEndingAt(Instant end) {
+        return new Listing(LISTING, 7, 3, "12", "4", 1, BigDecimal.TEN, BigDecimal.TEN,
+            null, NOW.minusSeconds(300), end, ListingStatus.ACTIVE);
+    }
+
+    @Test
+    void expiredAuctionRejectsJoinsAndDoesNotPromoteTheQueue() throws SQLException {
+        when(listings.findForUpdate(conn, LISTING)).thenReturn(Optional.of(listingEndingAt(NOW)));
+        when(participants.remove(conn, LISTING, USER)).thenReturn(1);
+
+        assertEquals(409, assertThrows(ApiException.class,
+            () -> rooms.lockRunningAuction(conn, LISTING)).getStatus());
+        assertTrue(rooms.leaveLocked(conn, LISTING, USER).isEmpty());
+        verify(queue, never()).findNextWaiting(any(), anyInt());
+    }
+
+    @Test
+    void kickoffBlocksAdmissionEvenIfAnOlderListingHasALaterDeadline() throws SQLException {
+        when(listings.gameKickoff(conn, 3)).thenReturn(NOW);
+
+        assertEquals(409, assertThrows(ApiException.class,
+            () -> rooms.lockRunningAuction(conn, LISTING)).getStatus());
     }
 
     // ---------------------------------------------------------------- the cap
