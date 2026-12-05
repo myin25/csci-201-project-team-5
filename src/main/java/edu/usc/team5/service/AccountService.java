@@ -104,11 +104,9 @@ public class AccountService {
     /** Payments are simulated, so this just raises the balance. Returns the new balance. */
     public BigDecimal addFunds(int userId, BigDecimal amount) throws SQLException {
         requireValidAmount(amount);
-        User user = requireUser(userId);
-        if (user.balance().add(amount).compareTo(MAX_BALANCE) > 0) {
-            throw new ApiException(400, "A balance cannot go above $" + MAX_BALANCE.toPlainString());
-        }
-        return userDao.addFunds(userId, amount);
+        requireUser(userId);
+        return userDao.addFunds(userId, amount, MAX_BALANCE).orElseThrow(() ->
+            new ApiException(400, "A deposit cannot raise your balance above $" + MAX_BALANCE.toPlainString()));
     }
 
     /** Returns the new balance. Money held for auctions the user is winning cannot be withdrawn. */

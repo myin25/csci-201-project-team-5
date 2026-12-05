@@ -131,9 +131,14 @@ public class UserDAO extends BaseDAO<User> {
         return balances.heldForWinningBids(conn, userId);
     }
 
-    /** Adds money to the user's balance and returns the new balance. */
-    public BigDecimal addFunds(int userId, BigDecimal amount) throws SQLException {
-        return Db.inTransaction(conn -> changeBalance(conn, userId, amount, false));
+    /** Deposits funds only if the resulting balance fits within the cap. */
+    public Optional<BigDecimal> addFunds(int userId, BigDecimal amount, BigDecimal cap)
+            throws SQLException {
+        return Db.inTransaction(conn -> {
+            int changed = update(conn, "UPDATE Users SET balance = balance + ? "
+                + "WHERE user_id = ? AND balance + ? <= ?", amount, userId, amount, cap);
+            return changed == 1 ? balances.find(conn, userId) : Optional.empty();
+        });
     }
 
     /**

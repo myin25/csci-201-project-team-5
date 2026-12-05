@@ -52,21 +52,19 @@ public final class AuctionRooms {
 
     /** Adds a watcher. */
     public void join(int listingId, Session session) {
-        rooms.computeIfAbsent(listingId, id -> ConcurrentHashMap.newKeySet()).add(session);
+        rooms.compute(listingId, (id, room) -> {
+            Set<Session> watchers = room == null ? ConcurrentHashMap.newKeySet() : room;
+            watchers.add(session);
+            return watchers;
+        });
     }
 
     /** Removes a watcher, and the room itself once it is empty. */
     public void leave(int listingId, Session session) {
-        Set<Session> room = rooms.get(listingId);
-        if (room == null) {
-            return;
-        }
-        room.remove(session);
-        // remove(key, value) only deletes the room if it is still empty at that moment, so a
-        // watcher joining right now is not thrown away with it
-        if (room.isEmpty()) {
-            rooms.remove(listingId, room);
-        }
+        rooms.computeIfPresent(listingId, (id, room) -> {
+            room.remove(session);
+            return room.isEmpty() ? null : room;
+        });
     }
 
     /** How many browsers are watching this auction. Shown on the page as "18 watching". */
@@ -95,7 +93,7 @@ public final class AuctionRooms {
         String payload = Json.toJson(event);
         for (Session session : room) {
             if (!sendTo(session, payload)) {
-                room.remove(session);
+                leave(listingId, session);
             }
         }
     }
@@ -126,7 +124,7 @@ public final class AuctionRooms {
                 if (sendTo(session, payload)) {
                     sent++;
                 } else {
-                    room.remove(session);
+                    leave(listingId, session);
                 }
             }
         }

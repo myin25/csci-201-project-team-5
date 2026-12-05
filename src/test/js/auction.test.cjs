@@ -10,6 +10,11 @@ async function openAuction(viewer = {}) {
   const fetches = [];
   const events = new Map();
   const beacons = [];
+  const intervals = new Map();
+  const timeouts = new Map();
+  let nextTimer = 0;
+  let snapshot = { currentPrice: '50.00', startingPrice: '50.00', minimumBid: '50.00',
+    secondsLeft: 60, status: 'ACTIVE', active: true, admitted: true, ...viewer };
   let socket;
   class WebSocket {
     static OPEN = 1;
@@ -43,23 +48,33 @@ async function openAuction(viewer = {}) {
     },
     window: {
       location: { search: '?listing=1', protocol: 'http:', host: 'localhost', pathname: '/auction.html' },
-      setInterval() { return 1; },
-      clearInterval() {},
+      setInterval(callback, delay) {
+        intervals.set(++nextTimer, { callback, delay });
+        return nextTimer;
+      },
+      clearInterval(id) { intervals.delete(id); },
+      setTimeout(callback) {
+        timeouts.set(++nextTimer, callback);
+        return nextTimer;
+      },
+      clearTimeout(id) { timeouts.delete(id); },
       addEventListener(name, handler) { events.set(name, handler); },
     },
     async fetch(url) {
       fetches.push(url);
       return { ok: true, async json() {
         return url.startsWith('api/auctions/')
-          ? { currentPrice: '50.00', startingPrice: '50.00', minimumBid: '50.00',
-              secondsLeft: 60, status: 'ACTIVE', active: true, admitted: true, ...viewer }
+          ? snapshot
           : { bids: [] };
       } };
     },
     console,
   });
   await new Promise(setImmediate);
-  return { nodes, fetches, socket, events, beacons };
+  return {
+    nodes, fetches, socket, events, beacons, intervals, timeouts,
+    changeSnapshot(changes) { snapshot = { ...snapshot, ...changes }; },
+  };
 }
 
 test('the browser submits the first bid at the starting price after a socket snapshot', async () => {
@@ -119,4 +134,31 @@ test('a late bid event or snapshot cannot roll back the displayed auction', asyn
   send({ type: 'BID_PLACED', currentPrice: '65.00', highestBidderId: 9, secondsLeft: 180 });
   assert.equal(nodes.get('countdown').textContent, 'Ended');
   assert.equal(nodes.get('price').textContent, '$60.00');
+});
+
+test('a disconnected viewer sees a missed auction ending and stops reconnecting', async () => {
+  const page = await openAuction();
+  page.changeSnapshot({ status: 'SOLD', active: false, secondsLeft: 0 });
+
+  page.socket.onclose();
+  await new Promise(setImmediate);
+
+  assert.equal(page.nodes.get('countdown').textContent, 'Ended');
+  assert.equal(page.nodes.get('connection').textContent, 'Auction ended');
+  assert.equal(page.nodes.get('bid-button').disabled, true);
+  assert.equal(page.timeouts.size, 0);
+});
+
+test('the waiting page picks up a promotion without a WebSocket message', async () => {
+  const page = await openAuction({ admitted: false, queuePosition: 1, queueLength: 3 });
+  assert.equal(page.nodes.get('bid-button').disabled, true);
+  page.socket.onopen();
+  page.changeSnapshot({ admitted: true, queuePosition: 0, queueLength: 2 });
+
+  const check = [...page.intervals.values()].find(timer => timer.delay === 20000);
+  check.callback();
+  await new Promise(setImmediate);
+
+  assert.equal(page.nodes.get('queue-banner').hidden, true);
+  assert.equal(page.nodes.get('bid-button').disabled, false);
 });

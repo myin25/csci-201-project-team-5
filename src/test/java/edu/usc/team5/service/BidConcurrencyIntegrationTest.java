@@ -11,6 +11,7 @@ import edu.usc.team5.model.BidRejection;
 import edu.usc.team5.model.BidResult;
 import edu.usc.team5.model.Listing;
 import edu.usc.team5.model.ListingStatus;
+import edu.usc.team5.servlet.ApiException;
 import edu.usc.team5.util.Clock;
 import edu.usc.team5.util.Db;
 import org.junit.jupiter.api.AfterAll;
@@ -334,6 +335,38 @@ class BidConcurrencyIntegrationTest {
             assertEquals(before.subtract(price), balances.find(winner).orElseThrow());
             assertEquals(sellerBefore.add(price), balances.find(fixture.sellerId).orElseThrow());
             assertEquals(1, new TicketDAO().findOwnedBy(winner).size());
+        } finally {
+            cleanUp(fixture);
+        }
+    }
+
+    @Test
+    void simultaneousDepositsCannotExceedTheBalanceCap() throws Exception {
+        Fixture fixture = createFixture(Duration.ofHours(1));
+        int user = fixture.bidderIds.getFirst();
+        try {
+            try (Connection conn = Db.getConnection()) {
+                exec(conn, "UPDATE Users SET balance = 999950.00 WHERE user_id = ?", user);
+            }
+            AccountService accounts = new AccountService();
+            CyclicBarrier gate = new CyclicBarrier(2);
+            Callable<Boolean> deposit = () -> {
+                gate.await(20, TimeUnit.SECONDS);
+                try {
+                    accounts.addFunds(user, new BigDecimal("50.00"));
+                    return true;
+                } catch (ApiException e) {
+                    assertEquals(400, e.getStatus());
+                    return false;
+                }
+            };
+
+            try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
+                Future<Boolean> first = pool.submit(deposit);
+                Future<Boolean> second = pool.submit(deposit);
+                assertTrue(first.get(30, TimeUnit.SECONDS) ^ second.get(30, TimeUnit.SECONDS));
+            }
+            assertEquals(AccountService.MAX_BALANCE, new BalanceDAO().find(user).orElseThrow());
         } finally {
             cleanUp(fixture);
         }
