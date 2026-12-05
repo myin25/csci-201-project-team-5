@@ -119,6 +119,40 @@ class AuctionCloserServiceTest {
         }
     }
 
+    @Test
+    @DisplayName("A listing that failed to close waits a minute before the next try")
+    void failingListingIsRetriedAfterAPauseNotEverySweep() throws SQLException {
+        when(listings.findDueForClosing(any(), anyInt())).thenReturn(List.of(1));
+        java.util.concurrent.atomic.AtomicInteger attempts =
+            new java.util.concurrent.atomic.AtomicInteger();
+        AuctionCloserService alwaysFails = new AuctionCloserService(listings, bids, balances,
+                tickets, transactions, rooms, notifier) {
+            @Override
+            public AuctionOutcome closeListing(int listingId) throws SQLException {
+                attempts.incrementAndGet();
+                throw new SQLException("Expected one listed ticket for auction 1, transferred 0");
+            }
+        };
+        java.util.logging.Logger log =
+            java.util.logging.Logger.getLogger(AuctionCloserService.class.getName());
+        java.util.logging.Level before = log.getLevel();
+        log.setLevel(java.util.logging.Level.OFF);
+        try {
+            alwaysFails.closeDueAuctions();
+            assertEquals(1, attempts.get());
+
+            Clock.setFixed(NOW.plusSeconds(2)); // the next sweep
+            alwaysFails.closeDueAuctions();
+            assertEquals(1, attempts.get(), "should not retry two seconds later");
+
+            Clock.setFixed(NOW.plus(AuctionCloserService.RETRY_DELAY));
+            alwaysFails.closeDueAuctions();
+            assertEquals(2, attempts.get(), "should retry once the pause is over");
+        } finally {
+            log.setLevel(before);
+        }
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private Listing ended(Integer leaderId, String currentPrice, ListingStatus status) {
